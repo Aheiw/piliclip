@@ -105,7 +105,22 @@ jobs:
 
       - name: Flutter Build Release Apk
         if: ${{ github.event_name == 'workflow_dispatch' }}
-        run: flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json --pub
+        shell: pwsh
+        run: |
+          flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json --pub 2>&1 |
+            Tee-Object -FilePath flutter-build.log
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Upload Android build log
+        if: ${{ failure() && github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          name: android-build-log
+          path: flutter-build.log
+          if-no-files-found: ignore
 
       - name: Flutter Build Dev Apk
         if: ${{ github.event_name == 'pull_request' }}
