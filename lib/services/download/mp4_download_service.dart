@@ -14,6 +14,7 @@ import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_session.dart';
 import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
@@ -56,47 +57,60 @@ abstract final class Mp4DownloadService {
         Completer<({ReturnCode? returnCode, String? output})>();
 
     try {
-      dialogFuture = showDialog<void>(
+      final dialogThemes = InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      );
+      dialogFuture = showGeneralDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (dialogContext) => PopScope(
-          canPop: false,
-          child: AlertDialog(
-            title: const Text('下载 MP4'),
-            content: ValueListenableBuilder<String>(
-              valueListenable: status,
-              builder: (context, message, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(message),
-                  const SizedBox(height: 16),
-                  ValueListenableBuilder<double?>(
-                    valueListenable: progress,
-                    builder: (context, value, _) =>
-                        LinearProgressIndicator(value: value),
+        barrierLabel: 'MP4 下载进度',
+        pageBuilder: (dialogContext, animation, secondaryAnimation) =>
+            dialogThemes.wrap(
+              Localizations.override(
+                context: dialogContext,
+                locale: const Locale('zh', 'CN'),
+                delegates: GlobalMaterialLocalizations.delegates,
+                child: PopScope(
+                  canPop: false,
+                  child: AlertDialog(
+                    title: const Text('下载 MP4'),
+                    content: ValueListenableBuilder<String>(
+                      valueListenable: status,
+                      builder: (context, message, _) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(message),
+                          const SizedBox(height: 16),
+                          ValueListenableBuilder<double?>(
+                            valueListenable: progress,
+                            builder: (context, value, _) =>
+                                LinearProgressIndicator(value: value),
+                          ),
+                        ],
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () async {
+                          cancelToken.cancel('cancelled by user');
+                          final sessionId = muxSession?.getSessionId();
+                          if (sessionId != null) {
+                            await FFmpegKit.cancel(sessionId);
+                          }
+                          if (dialogContext.mounted) {
+                            dialogOpen = false;
+                            Navigator.of(dialogContext).pop();
+                          }
+                        },
+                        child: const Text('取消'),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: () async {
-                  cancelToken.cancel('cancelled by user');
-                  final sessionId = muxSession?.getSessionId();
-                  if (sessionId != null) {
-                    await FFmpegKit.cancel(sessionId);
-                  }
-                  if (dialogContext.mounted) {
-                    dialogOpen = false;
-                    Navigator.of(dialogContext).pop();
-                  }
-                },
-                child: const Text('取消'),
-              ),
-            ],
-          ),
-        ),
       );
       dialogOpen = true;
 
@@ -104,7 +118,7 @@ abstract final class Mp4DownloadService {
       workDir = Directory(
         path.join(
           tempRoot.path,
-          'pilinara-mp4-${DateTime.now().microsecondsSinceEpoch}',
+          'piliclip-mp4-${DateTime.now().microsecondsSinceEpoch}',
         ),
       );
       await workDir.create(recursive: true);
@@ -215,7 +229,7 @@ abstract final class Mp4DownloadService {
         final parentPath = path.normalize(workDir.parent.path);
         final targetPath = path.normalize(workDir.path);
         if (path.dirname(targetPath) == parentPath &&
-            path.basename(targetPath).startsWith('pilinara-mp4-')) {
+            path.basename(targetPath).startsWith('piliclip-mp4-')) {
           await workDir.delete(recursive: true);
         }
       }
@@ -251,7 +265,7 @@ abstract final class Mp4DownloadService {
       final result = await SaverGallery.saveFile(
         filePath: file.path,
         fileName: fileName,
-        albumPath: Platform.isAndroid ? 'Movies/PiliNara' : 'PiliNara',
+        albumPath: Platform.isAndroid ? 'Movies/PiliClip' : 'PiliClip',
         skipIfExists: false,
       );
       if (!result.isSuccess) {
@@ -275,7 +289,7 @@ abstract final class Mp4DownloadService {
         .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
-    return '${safeTitle.isEmpty ? 'PiliNara_video' : safeTitle}.mp4';
+    return '${safeTitle.isEmpty ? 'PiliClip_video' : safeTitle}.mp4';
   }
 
   static void _closeDialog(NavigatorState navigator, bool dialogOpen) {
