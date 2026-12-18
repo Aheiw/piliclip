@@ -86,7 +86,7 @@ jobs:
             @{ Path = "packages/flutter/lib/src/widgets/sliver.dart"; Text = "typedef SliverZeroFlexParentDataWidget" },
             @{ Path = "packages/flutter/lib/src/rendering/paragraph.dart"; Text = "TextPainter get textPainter" },
             @{ Path = "packages/flutter/lib/src/painting/placeholder_span.dart"; Text = "final String? rawText" },
-            @{ Path = "packages/flutter/lib/src/gestures/multitap.dart"; Text = "void checkUp(int buttons, PointerUpEvent event)" },
+            @{ Path = "packages/flutter/lib/src/gestures/multitap.dart"; Text = "void checkUp(int buttons, PointerUpEvent event)" }
           )
           foreach ($check in $checks) {
             $path = Join-Path $flutter $check.Path
