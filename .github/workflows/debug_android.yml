@@ -37,46 +37,28 @@ jobs:
           flutter-version-file: pubspec.yaml
           cache: true
 
-      # 保留你原有的 Patch 逻辑
-      - name: revert new overscrollindicator
-        working-directory: ${{ env.FLUTTER_ROOT }}
-        run: |
-          git config --global user.name "ci"
-          git config --global user.email "example@example.com"
-          git stash || true
-          git revert 362b1de29974ffc1ed6faa826e1df870d7bec75f --no-edit
-          git reset --soft HEAD~1
-          git stash pop || true
-        continue-on-error: true
-
-      - name: apply patches
-        working-directory: ${{ env.FLUTTER_ROOT }}
-        run: |
-          git apply $GITHUB_WORKSPACE/lib/scripts/bottom_sheet_patch.diff || true
-          git apply $GITHUB_WORKSPACE/lib/scripts/modal_barrier_patch.diff || true
-          git apply $GITHUB_WORKSPACE/lib/scripts/mouse_cursor_patch.diff || true
+      - name: Apply project Flutter patches
+        shell: pwsh
+        run: ./lib/scripts/patch.ps1 android
 
       - name: Set and Extract version
         shell: pwsh
         run: lib/scripts/build.ps1 android
 
-      # 核心修改点：使用 --debug 模式
-      # 注意：Debug 模式下通常不使用 --split-per-abi，因为它会生成一个包含全架构的胖 APK
       - name: Flutter Build Debug APK
         run: |
-          flutter build apk --debug --dart-define-from-file=pili_release.json --pub
+          flutter build apk --debug --target-platform android-arm64 --split-per-abi --android-project-arg piliclipSameApplicationId=true --dart-define-from-file=pili_release.json --no-pub
 
       - name: Rename Debug APK
         run: |
           mkdir -p output
-          if [ -f "build/app/outputs/flutter-apk/app-debug.apk" ]; then
-            mv "build/app/outputs/flutter-apk/app-debug.apk" "output/PiliNara_android_debug_all.apk"
-          fi
+          cp "build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk" "output/PiliClip_android_debug_arm64-v8a.apk"
         shell: bash
 
       - name: 上传 Debug 产物
         uses: actions/upload-artifact@v7
         with:
           archive: false
-          name: Android_Debug_APK
-          path: output/PiliNara_android_debug_all.apk
+          name: Android_Debug_arm64-v8a
+          path: output/PiliClip_android_debug_arm64-v8a.apk
+          retention-days: 1

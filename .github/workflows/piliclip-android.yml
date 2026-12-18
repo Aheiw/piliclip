@@ -74,6 +74,47 @@ jobs:
         shell: pwsh
         run: ./lib/scripts/patch.ps1 android
 
+      - name: Verify framework compatibility patches
+        shell: pwsh
+        run: |
+          $flutter = $env:FLUTTER_ROOT
+          $checks = @(
+            @{ Path = "packages/flutter/lib/src/widgets/media_query.dart"; Text = "static bool isTabletOf" },
+            @{ Path = "packages/flutter/lib/src/widgets/media_query.dart"; Text = "static double shortestSideOf" },
+            @{ Path = "packages/flutter/lib/src/widgets/draggable_scrollable_sheet.dart"; Text = "initialScrollOffset" },
+            @{ Path = "packages/flutter/lib/src/widgets/draggable_scrollable_sheet.dart"; Text = "listShouldScroll" },
+            @{ Path = "packages/flutter/lib/src/widgets/sliver.dart"; Text = "typedef SliverZeroFlexParentDataWidget" },
+            @{ Path = "packages/flutter/lib/src/rendering/paragraph.dart"; Text = "TextPainter get textPainter" },
+            @{ Path = "packages/flutter/lib/src/painting/placeholder_span.dart"; Text = "final String? rawText" },
+            @{ Path = "packages/flutter/lib/src/gestures/multitap.dart"; Text = "void checkUp(int buttons, PointerUpEvent event)" },
+          )
+          foreach ($check in $checks) {
+            $path = Join-Path $flutter $check.Path
+            if (-not (Test-Path $path) -or -not (Get-Content -Raw $path).Contains($check.Text)) {
+              throw "Required Flutter compatibility patch missing: $($check.Path) -> $($check.Text)"
+            }
+          }
+
+          $overscroll = Get-Content -Raw (Join-Path $flutter "packages/flutter/lib/src/widgets/overscroll_indicator.dart")
+          if ($overscroll -match "(?m)^(<<<<<<<|=======|>>>>>>>)") {
+            throw "Flutter overscroll source contains unresolved conflict markers"
+          }
+
+          $package = Get-ChildItem "$HOME/.pub-cache/hosted/pub.dev" -Directory |
+            Where-Object Name -Like "material_ui-*" |
+            Sort-Object LastWriteTimeUtc |
+            Select-Object -Last 1
+          if (-not $package) { throw "material_ui package missing after patch step" }
+          foreach ($required in @(
+            @{ Path = "lib/src/scaffold.dart"; Text = "typedef StandardBottomSheet" },
+            @{ Path = "lib/src/tabs.dart"; Text = "typedef TabBarState" }
+          )) {
+            $path = Join-Path $package.FullName $required.Path
+            if (-not (Test-Path $path) -or -not (Get-Content -Raw $path).Contains($required.Text)) {
+              throw "Required material_ui compatibility patch missing: $($required.Path)"
+            }
+          }
+
       - name: Set and extract build version
         shell: pwsh
         run: ./lib/scripts/build.ps1 android
