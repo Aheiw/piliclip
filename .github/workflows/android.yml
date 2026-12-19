@@ -78,17 +78,36 @@ jobs:
 
             - name: rename
               run: |
-                  for file in build/app/outputs/flutter-apk/app-*-release.apk; do
-                    abi=$(echo "$file" | sed -E 's|.*app-(.*)-release\.apk|\1|')
-                    mv "$file" "PiliClip_android_${{ env.version }}_${abi}.apk"
-                  done
                   for abi in arm64-v8a armeabi-v7a x86_64; do
-                    apk="PiliClip_android_${{ env.version }}_${abi}.apk"
-                    test -f "$apk"
-                    test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\// {print $2}' | sort -u)" = "$abi"
-                    test "$(unzip -Z1 "$apk" | grep -c '/libffmpegkit.so$')" = 1
+                    mv "build/app/outputs/flutter-apk/app-${abi}-release.apk" "PiliClip_android_${{ env.version }}_${abi}.apk"
                   done
               shell: bash
+
+            - name: 上传
+              uses: actions/upload-artifact@v7
+              with:
+                  name: PiliClip-Android
+                  path: PiliClip_android_*.apk
+                  if-no-files-found: error
+                  retention-days: 1
+
+            - name: Verify native libraries
+              shell: pwsh
+              run: |
+                  foreach ($abi in 'arm64-v8a','armeabi-v7a','x86_64') {
+                    $apk = Get-Item "PiliClip_android_$($env:version)_$abi.apk"
+                    $zip = [System.IO.Compression.ZipFile]::OpenRead($apk.FullName)
+                    try {
+                      $libs = @($zip.Entries.FullName -match '^lib/[^/]+/[^/]+\.so$')
+                      $libs | Write-Output
+                      if ($libs -notmatch "^lib/$abi/") { throw "Unexpected architecture in $apk" }
+                      if (@($libs -match '/libffmpegkit(_armv7a_neon)?\.so$').Count -ne 1) {
+                        throw "Check FFmpegKit libraries in $apk"
+                      }
+                    } finally {
+                      $zip.Dispose()
+                    }
+                  }
 
             - name: Release
               if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag != '' }}
@@ -99,10 +118,3 @@ jobs:
                   target_commitish: ${{ github.sha }}
                   files: |
                       PiliClip_android_*.apk
-
-            - name: 上传
-              uses: actions/upload-artifact@v7
-              with:
-                  name: PiliClip-Android
-                  path: PiliClip_android_*.apk
-                  retention-days: 1
