@@ -108,8 +108,9 @@ class _FavDetailPageState extends State<FavDetailPage>
             ),
             body: refreshIndicator(
               onRefresh: () async {
-                if (!controller.enableMultiSelect.value)
+                if (!controller.enableMultiSelect.value) {
                   await controller.onRefresh();
+                }
               },
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -339,8 +340,9 @@ class _FavDetailPageState extends State<FavDetailPage>
           controller.mediaId,
           controller.order.value,
           (page) {
-            if (!mounted || !controller.enableMultiSelect.value)
+            if (!mounted || !controller.enableMultiSelect.value) {
               throw StateError('cancelled');
+            }
           },
         );
         if (!mounted || !controller.enableMultiSelect.value) return;
@@ -351,8 +353,9 @@ class _FavDetailPageState extends State<FavDetailPage>
       }
       controller.handleSelect(checked: true);
     } catch (_) {
-      if (mounted && controller.enableMultiSelect.value)
+      if (mounted && controller.enableMultiSelect.value) {
         SmartDialog.showToast('加载全部收藏失败，请重试');
+      }
     } finally {
       _selecting = false;
     }

@@ -101,8 +101,9 @@ Future<ClipOptions?> _options(
   bool allParts = true;
   int videoQ = prefs.get('clip.videoQuality', defaultValue: current ?? 0);
   int audioQ = prefs.get('clip.audioQuality', defaultValue: 0);
-  if (!videos.containsKey(videoQ))
+  if (!videos.containsKey(videoQ)) {
     videoQ = videos.containsKey(current) ? current! : 0;
+  }
   if (!audios.containsKey(audioQ)) audioQ = 0;
   final queue = ClipQueue.instance..setPanel(true);
   ClipOptions? result;
@@ -197,8 +198,9 @@ Future<ClipOptions?> _options(
   } finally {
     queue.setPanel(false);
   }
-  if (result == null || !await ImageUtils.checkPermissionDependOnSdkInt())
+  if (result == null || !await ImageUtils.checkPermissionDependOnSdkInt()) {
     return null;
+  }
   await prefs.putAll({
     'clip.audio': audio,
     if (!batch) 'clip.share': share,
@@ -302,7 +304,11 @@ class ClipBar extends StatelessWidget {
   const ClipBar({super.key});
   static final fullscreen = ValueNotifier(false);
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Overlay(
+    initialEntries: [OverlayEntry(builder: _buildBar)],
+  );
+
+  Widget _buildBar(BuildContext context) {
     final queue = ClipQueue.instance;
     return ListenableBuilder(
       listenable: Listenable.merge([queue, fullscreen]),
