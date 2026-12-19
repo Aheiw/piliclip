@@ -74,13 +74,19 @@ jobs:
               run: lib/scripts/build.ps1 android
 
             - name: flutter build apk
-              run: flutter build apk --release --target-platform android-arm64 --split-per-abi --dart-define-from-file=pili_release.json --no-pub
+              run: flutter build apk --release --target-platform android-arm,android-arm64,android-x64 --split-per-abi --dart-define-from-file=pili_release.json --no-pub
 
             - name: rename
               run: |
                   for file in build/app/outputs/flutter-apk/app-*-release.apk; do
                     abi=$(echo "$file" | sed -E 's|.*app-(.*)-release\.apk|\1|')
-                    mv "$file" "PiliNara_android_${{ env.version }}_${abi}.apk"
+                    mv "$file" "PiliClip_android_${{ env.version }}_${abi}.apk"
+                  done
+                  for abi in arm64-v8a armeabi-v7a x86_64; do
+                    apk="PiliClip_android_${{ env.version }}_${abi}.apk"
+                    test -f "$apk"
+                    test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\// {print $2}' | sort -u)" = "$abi"
+                    test "$(unzip -Z1 "$apk" | grep -c '/libffmpegkit.so$')" = 1
                   done
               shell: bash
 
@@ -92,12 +98,11 @@ jobs:
                   name: ${{ github.event.inputs.tag }}
                   target_commitish: ${{ github.sha }}
                   files: |
-                      PiliNara_android_*.apk
+                      PiliClip_android_*.apk
 
             - name: 上传
               uses: actions/upload-artifact@v7
               with:
-                  archive: false
-                  name: Android_arm64-v8a
-                  path: PiliNara_android_*_arm64-v8a.apk
+                  name: PiliClip-Android
+                  path: PiliClip_android_*.apk
                   retention-days: 1

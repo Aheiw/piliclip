@@ -1,3 +1,11 @@
+# PiliClip 2.3.0 · Android
+
+在收藏夹封面点「下载全部」，或长按视频后跨页勾选，选择 MP4 视频或 M4A 音频。多分 P 默认全部下载，也可仅保留第一 P。文件保存在 `Download/PiliClip/收藏夹名/`。
+
+普通视频和番剧详情页的「下载」可以独立选择画质、音质和自动分享。收起下载栏后可以继续观看，全屏时自动隐藏。离线缓存页右上角的「文件下载」可查看本次运行的任务、重试和分享。退出进程后队列不会自动恢复，已保存文件保留。
+
+在 [GitHub Releases](https://github.com/Aheiw/piliclip/releases) 按设备架构选择一个 APK。多数安卓手机使用 `arm64-v8a`。
+
 <div align="center">
     <img width="200" height="200" src="assets/images/logo/logo.png">
 </div>
