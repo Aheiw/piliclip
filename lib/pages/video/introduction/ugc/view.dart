@@ -28,7 +28,6 @@ import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/page.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/season.dart';
-import 'package:PiliPlus/pages/download/clip_panel.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/bili_colors.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
@@ -527,17 +526,6 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
               onTap: () => videoDetailCtr.onDownload(context),
               text: '缓存',
               semanticsLabel: '缓存',
-            ),
-          if (!videoDetailCtr.isFileSource)
-            ActionItem(
-              icon: const Icon(Icons.video_file_outlined),
-              onTap: () => downloadClip(
-                context,
-                videoDetailCtr,
-                introController.videoDetail.value.title ?? videoDetailCtr.bvid,
-              ),
-              text: '下载',
-              semanticsLabel: '下载',
             ),
           Obx(
             () => ActionItem(

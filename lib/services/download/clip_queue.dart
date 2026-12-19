@@ -7,6 +7,7 @@ import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/services/download/clip_source.dart';
 import 'package:PiliPlus/services/download/mp4_download_service.dart';
 import 'package:PiliPlus/services/download/mp4_mux_arguments.dart';
+import 'package:PiliPlus/utils/storage.dart';
 import 'package:dio/dio.dart';
 import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
@@ -38,6 +39,8 @@ class ClipJob {
     this.source,
     this.item,
     this.load,
+    this.folderId,
+    this.order = FavOrderType.mtime,
   });
   final String title;
   final String? folder;
@@ -45,6 +48,8 @@ class ClipJob {
   final ClipSource? source;
   final FavDetailItemModel? item;
   final Future<List<FavDetailItemModel>> Function(void Function(int))? load;
+  final int? folderId;
+  final FavOrderType order;
   ClipState state = ClipState.waiting;
   CancelToken token = CancelToken();
   String? uri;
@@ -56,6 +61,66 @@ class ClipJob {
       pending && state != ClipState.saving && !token.isCancelled;
   String get status =>
       '${options.audio ? 'M4A' : 'MP4'} · ${state.label} $message';
+  String? get cover => source?.cover ?? item?.cover;
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'folder': folder,
+    'folderId': folderId,
+    'order': order.name,
+    'audio': options.audio,
+    'quality': options.quality,
+    'share': options.share,
+    'allParts': options.allParts,
+    'source': source?.toJson(),
+    if (item != null)
+      'item': {
+        'id': item!.id,
+        'type': item!.type,
+        'title': item!.title,
+        'cover': item!.cover,
+        'bvid': item!.bvid,
+        'attr': item!.attr,
+      },
+    'state': state.name,
+    'uri': uri,
+    'message': message,
+  };
+
+  factory ClipJob.fromJson(Map<String, dynamic> json) {
+    final job =
+        ClipJob(
+            json['title'] as String,
+            (
+              audio: json['audio'] as bool,
+              quality: json['quality'] as int,
+              share: json['share'] as bool,
+              allParts: json['allParts'] as bool,
+            ),
+            folder: json['folder'] as String?,
+            folderId: json['folderId'] as int?,
+            order: FavOrderType.values.byName(json['order'] as String),
+            source: json['source'] == null
+                ? null
+                : ClipSource.fromJson(
+                    Map<String, dynamic>.from(json['source'] as Map),
+                  ),
+            item: json['item'] == null
+                ? null
+                : FavDetailItemModel.fromJson(
+                    Map<String, dynamic>.from(json['item'] as Map),
+                  ),
+          )
+          ..state = ClipState.values.byName(json['state'] as String)
+          ..uri = json['uri'] as String?
+          ..message = json['message'] as String? ?? '';
+    if (job.pending) {
+      job
+        ..state = ClipState.failed
+        ..message = '已中断，点击重试';
+    }
+    return job;
+  }
 }
 
 class ClipQueue extends ChangeNotifier {
@@ -63,16 +128,38 @@ class ClipQueue extends ChangeNotifier {
   static const _channel = MethodChannel('PiliNara');
   final jobs = <ClipJob>[];
   ClipJob? active;
-  bool collapsed = false;
-  bool panelOpen = false;
-  void setPanel(bool open) {
-    panelOpen = open;
-    notifyListeners();
+  bool _restored = false;
+  Timer? _saveTimer;
+
+  void restore() {
+    if (_restored) return;
+    _restored = true;
+    final saved = GStorage.localCache.get('clip.jobs', defaultValue: const []);
+    if (saved is List) {
+      for (final row in saved) {
+        try {
+          jobs.add(ClipJob.fromJson(Map<String, dynamic>.from(row as Map)));
+        } catch (_) {
+          debugPrint('PiliClip ignored an invalid download record');
+        }
+      }
+    }
   }
 
-  void toggle() {
-    collapsed = !collapsed;
-    notifyListeners();
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    if (_restored) {
+      _saveTimer ??= Timer(const Duration(milliseconds: 300), () {
+        _saveTimer = null;
+        unawaited(
+          GStorage.localCache.put(
+            'clip.jobs',
+            jobs.map((job) => job.toJson()).toList(),
+          ),
+        );
+      });
+    }
   }
 
   void add(ClipSource source, ClipOptions options) {
@@ -94,6 +181,8 @@ class ClipQueue extends ChangeNotifier {
           name,
           options,
           folder: dir,
+          folderId: id,
+          order: order,
           load: (progress) => loadFolder(id, order, progress),
         ),
       );
@@ -133,7 +222,15 @@ class ClipQueue extends ChangeNotifier {
     try {
       await _channel.invokeMethod<void>('shareClip', {'uri': job.uri});
     } catch (_) {
-      SmartDialog.showToast('无法打开分享，请在下载目录中查看文件');
+      SmartDialog.showToast('文件不存在或无法分享，请在下载目录中查看');
+    }
+  }
+
+  Future<void> open(ClipJob job) async {
+    try {
+      await _channel.invokeMethod<void>('openClip', {'uri': job.uri});
+    } catch (_) {
+      SmartDialog.showToast('文件不存在或没有可打开此文件的应用');
     }
   }
 
@@ -195,12 +292,18 @@ class ClipQueue extends ChangeNotifier {
         )
         .length;
     SmartDialog.showToast(
-      failed > 0 ? '队列已结束，$failed 项失败或跳过，可在文件下载中重试' : '下载队列已结束',
+      failed > 0 ? '队列已结束，$failed 项失败或跳过，可在缓存与下载中重试' : '下载队列已结束',
     );
   }
 
   Future<List<ClipJob>> _expand(ClipJob job) async {
-    if (job.load case final load?) {
+    final load =
+        job.load ??
+        (job.folderId == null
+            ? null
+            : (void Function(int) progress) =>
+                  loadFolder(job.folderId!, job.order, progress));
+    if (load != null) {
       final items = await load((page) {
         _check(job);
         job.message = '第 $page 页';
@@ -301,6 +404,9 @@ class ClipQueue extends ChangeNotifier {
         'name': '${clipName(job.title)}.$suffix',
         'folder': job.folder,
       });
+      if (job.uri == null || job.uri!.isEmpty) {
+        throw StateError('文件已写入，但无法取得可访问的文件地址');
+      }
     } finally {
       try {
         await dir.delete(recursive: true);

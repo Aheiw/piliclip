@@ -2305,39 +2305,39 @@ class VideoDetailController extends GetxController
       final targetCid = isUgc ? ugcIntroCtr.seasonCid ?? cid.value : cid.value;
       final index = episodes.indexWhere((e) => e.cid == targetCid);
 
-      showModalBottomSheet(
-        context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        constraints: BoxConstraints(
-          maxWidth: min(640, MediaQuery.shortestSideOf(context)),
-        ),
-        builder: (context) {
-          final maxChildSize =
-              PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
-              ? 1.0
-              : 0.7;
-          return DraggableScrollableSheet(
-            snap: true,
-            expand: false,
-            minChildSize: 0,
-            snapSizes: [maxChildSize],
-            maxChildSize: maxChildSize,
-            initialChildSize: maxChildSize,
-            builder: (context, scrollController) => DownloadPanel(
-              index: index,
-              videoDetail: videoDetail,
-              pgcItem: pgcItem,
-              episodes: episodes!,
-              scrollController: scrollController,
-              videoDetailController: this,
-              heroTag: heroTag,
-              ugcIntroController: isUgc ? ugcIntroCtr : null,
-              cidSet: cidSet,
-            ),
-          );
-        },
+      VoidCallback close = () {};
+      final fullscreenWorker = ever<bool>(plPlayerController.isFullScreen, (
+        full,
+      ) {
+        if (full) close();
+      });
+      Widget panel() => DownloadPanel(
+        index: index,
+        videoDetail: videoDetail,
+        pgcItem: pgcItem,
+        episodes: episodes!,
+        videoDetailController: this,
+        heroTag: heroTag,
+        ugcIntroController: isUgc ? ugcIntroCtr : null,
+        cidSet: cidSet,
+        onClose: () => close(),
       );
+      try {
+        final host = childKey.currentState;
+        if (host != null && !isFullScreen && !showVideoSheet) {
+          final sheet = host.showBottomSheet(
+            constraints: const BoxConstraints(),
+            (_) => panel(),
+          );
+          close = sheet.close;
+          await sheet.completer.future;
+        } else {
+          close = Get.back;
+          await PageUtils.showVideoBottomSheet(context, child: panel());
+        }
+      } finally {
+        fullscreenWorker.dispose();
+      }
     }
   }
 

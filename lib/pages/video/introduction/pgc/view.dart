@@ -20,7 +20,6 @@ import 'package:PiliPlus/pages/video/introduction/pgc/widgets/episode.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/widgets/season.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/widgets/section.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
-import 'package:PiliPlus/pages/download/clip_panel.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -455,17 +454,6 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
               onTap: () => videoDetailCtr.onDownload(context),
               text: '缓存',
               semanticsLabel: '缓存',
-            ),
-          if (!videoDetailCtr.isFileSource)
-            ActionItem(
-              icon: const Icon(Icons.video_file_outlined),
-              onTap: () => downloadClip(
-                context,
-                videoDetailCtr,
-                introController.pgcItem.title ?? videoDetailCtr.bvid,
-              ),
-              text: '下载',
-              semanticsLabel: '下载',
             ),
           Obx(
             () => ActionItem(

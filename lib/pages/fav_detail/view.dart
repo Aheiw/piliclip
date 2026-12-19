@@ -472,20 +472,6 @@ class _FavDetailPageState extends State<FavDetailPage>
                           src: folderInfo.cover,
                         ),
                       ),
-                      if (Platform.isAndroid && folderInfo.mediaCount > 0)
-                        Positioned(
-                          left: 6,
-                          bottom: 6,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            onPressed: () =>
-                                downloadFolder(context, controller),
-                            icon: const Icon(Icons.download_outlined, size: 18),
-                            label: const Text('下载全部'),
-                          ),
-                        ),
                       Positioned(
                         right: 6,
                         top: 6,

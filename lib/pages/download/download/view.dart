@@ -1,6 +1,6 @@
 import 'dart:io' show Platform;
 
-import 'package:PiliPlus/pages/download/clip_panel.dart';
+import 'package:PiliPlus/pages/download/task_view.dart';
 
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
@@ -37,20 +37,41 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart'
     hide SliverGridDelegateWithMaxCrossAxisExtent;
 
-class DownloadPage extends StatefulWidget {
+class DownloadPage extends StatelessWidget {
   const DownloadPage({super.key});
 
   @override
-  State<DownloadPage> createState() => _DownloadPageState();
+  Widget build(BuildContext context) => SimpleScaffold(
+    appBar: AppBar(
+      title: const Text('缓存与下载'),
+      actions: [
+        IconButton(
+          tooltip: '缓存文件夹与管理',
+          icon: const Icon(Icons.folder_outlined),
+          onPressed: () => Navigator.of(context).push(
+            GetPageRoute(page: () => const CacheLibraryPage()),
+          ),
+        ),
+      ],
+    ),
+    body: const DownloadTaskView(),
+  );
 }
 
-class _DownloadPageState extends State<DownloadPage>
+class CacheLibraryPage extends StatefulWidget {
+  const CacheLibraryPage({super.key});
+
+  @override
+  State<CacheLibraryPage> createState() => _DownloadPageState();
+}
+
+class _DownloadPageState extends State<CacheLibraryPage>
     with
         TickerProviderStateMixin,
         GridMixin,
-        BaseFabMixin<DownloadPage>,
-        FabMixin<DownloadPage>,
-        BaseDownloadActionMixin<DownloadPage, DownloadSeasonInfo> {
+        BaseFabMixin<CacheLibraryPage>,
+        FabMixin<CacheLibraryPage>,
+        BaseDownloadActionMixin<CacheLibraryPage, DownloadSeasonInfo> {
   final _progress = ChangeNotifier();
   final _folderService = Get.find<DownloadFolderService>();
   final _controller = Get.put(DownloadController());
@@ -377,12 +398,6 @@ class _DownloadPageState extends State<DownloadPage>
             child: AppBar(
               title: const Text('离线缓存'),
               actions: [
-                if (Platform.isAndroid)
-                  IconButton(
-                    tooltip: '文件下载',
-                    onPressed: showClipQueue,
-                    icon: const Icon(Icons.downloading_outlined),
-                  ),
                 IconButton(
                   tooltip: '搜索',
                   onPressed: () async {

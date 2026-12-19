@@ -38,6 +38,14 @@ class MainActivity : AudioServiceActivity() {
                         result.error("share", e.message, null)
                     }
                 }
+                "openClip" -> {
+                    try {
+                        ClipStorage.open(this, call.argument<String>("uri")!!)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("open", e.message, null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

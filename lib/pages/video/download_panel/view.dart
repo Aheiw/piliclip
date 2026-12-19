@@ -1,9 +1,10 @@
+import 'dart:io' show Platform;
+
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
-import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
@@ -15,7 +16,12 @@ import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
-import 'package:PiliPlus/pages/download/download/view.dart';
+import 'package:PiliPlus/pages/download/task_view.dart';
+import 'package:PiliPlus/pages/video/download_panel/mode_controls.dart';
+import 'package:PiliPlus/services/download/clip_queue.dart';
+import 'package:PiliPlus/services/download/clip_source.dart';
+import 'package:PiliPlus/utils/image_utils.dart';
+import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/page.dart';
@@ -24,10 +30,8 @@ import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
-import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -42,22 +46,22 @@ class DownloadPanel extends StatefulWidget {
     this.pgcItem,
     this.videoDetail,
     required this.episodes,
-    required this.scrollController,
     required this.videoDetailController,
     required this.heroTag,
     this.ugcIntroController,
     required this.cidSet,
+    required this.onClose,
   });
 
   final int index;
   final PgcInfoModel? pgcItem;
   final VideoDetailData? videoDetail;
   final List<ugc.BaseEpisodeItem> episodes;
-  final ScrollController scrollController;
   final VideoDetailController videoDetailController;
   final String heroTag;
   final UgcIntroController? ugcIntroController;
   final Set<int> cidSet;
+  final VoidCallback onClose;
 
   @override
   State<DownloadPanel> createState() => _DownloadPanelState();
@@ -66,8 +70,21 @@ class DownloadPanel extends StatefulWidget {
 class _DownloadPanelState extends State<DownloadPanel> {
   final DownloadService _downloadService = Get.find<DownloadService>();
   final ListController _listController = ListController();
+  final ScrollController _scrollController = ScrollController();
 
-  late final cidSet = widget.cidSet;
+  Set<int> get cidSet => _mode == SaveMode.cache
+      ? widget.cidSet
+      : {
+          for (final job in ClipQueue.instance.jobs)
+            if (job.source != null &&
+                job.options.audio == (_mode == SaveMode.audio) &&
+                (job.pending || job.state == ClipState.done))
+              job.source!.cid,
+        };
+  SaveMode _mode = SaveMode.cache;
+  bool _showTasks = false;
+  late bool _share =
+      GStorage.setting.get('clip.share', defaultValue: false) == true;
   VideoQuality _quality = VideoQuality.fromCode(Pref.defaultVideoQa);
   AudioQuality _audioQuality = AudioQuality.fromCode(Pref.defaultAudioQa);
 
@@ -85,7 +102,10 @@ class _DownloadPanelState extends State<DownloadPanel> {
   /// 只有合集成员才算：成员是 [ugc.EpisodeItem]；「有 ugcSeason 但 sections
   /// 为空、episodes 退化成单视频分P列表」时拿到的是 [Part]，此时不属于任何
   /// 合集，这些分P 仍按 avid 归成同一页。
-  SeasonInfo? _seasonInfo(ugc.BaseEpisodeItem episode, ugc.EpisodeItem? parent) {
+  SeasonInfo? _seasonInfo(
+    ugc.BaseEpisodeItem episode,
+    ugc.EpisodeItem? parent,
+  ) {
     final item = parent ?? episode;
     if (item is! ugc.EpisodeItem) {
       return null;
@@ -101,7 +121,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _listController.jumpToItem(
           index: widget.index,
-          scrollController: widget.scrollController,
+          scrollController: _scrollController,
           alignment: 0,
         );
       });
@@ -111,144 +131,110 @@ class _DownloadPanelState extends State<DownloadPanel> {
   @override
   void dispose() {
     _listController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final dividerColor = colorScheme.outline.withValues(alpha: 0.2);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        _buildHeader(),
-        _buildBody(),
-        Divider(height: 1, color: dividerColor),
-        _buildFooter(dividerColor),
-      ],
-    );
-  }
-
-  Widget _buildHeader() {
-    final textStyle = TextStyle(color: colorScheme.onSurfaceVariant);
-    return Padding(
-      padding: const .symmetric(horizontal: 16, vertical: 12),
-      child: Row(
+    return Material(
+      color: colorScheme.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(
-            '目标画质',
-            style: textStyle,
-          ),
-          Builder(
-            builder: (context) => StaticPopupMenuButton<VideoQuality>(
-              initialValue: _quality,
-              onSelected: (value) {
-                _quality = value;
-                (context as Element).markNeedsBuild();
-              },
-              itemBuilder: (context) => VideoQuality.values
-                  .map(
-                    (e) => PopupMenuItem(
-                      value: e,
-                      child: Text(e.desc),
-                    ),
-                  )
-                  .toList(),
-              child: _buildPopupMenuChild(_quality.desc),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Text(
-            '目标音质',
-            style: textStyle,
-          ),
-          Builder(
-            builder: (context) => StaticPopupMenuButton<AudioQuality>(
-              initialValue: _audioQuality,
-              onSelected: (value) {
-                _audioQuality = value;
-                (context as Element).markNeedsBuild();
-              },
-              itemBuilder: (context) => AudioQuality.values
-                  .map(
-                    (e) => PopupMenuItem(
-                      value: e,
-                      child: Text(e.desc),
-                    ),
-                  )
-                  .toList(),
-              child: _buildPopupMenuChild(_audioQuality.desc),
-            ),
-          ),
-          Builder(
-            builder: (context) => iconButton(
-              size: 34,
-              iconSize: 20,
-              tooltip: '缓存字幕/分段',
-              onPressed: () {
-                _downloadService.toggleCachePlayInfo();
-                (context as Element).markNeedsBuild();
-              },
-              icon: Icon(
-                _downloadService.cachePlayInfo
-                    ? Icons.subtitles_outlined
-                    : Icons.subtitles_off_outlined,
-                color: _downloadService.cachePlayInfo
-                    ? colorScheme.onSurfaceVariant
-                    : colorScheme.outline,
+          Row(
+            children: [
+              if (_showTasks)
+                IconButton(
+                  tooltip: '返回缓存选择',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => setState(() => _showTasks = false),
+                ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    _showTasks ? '缓存与下载' : '缓存',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
               ),
-            ),
+              if (!_showTasks)
+                IconButton(
+                  tooltip: '查看列表',
+                  icon: const Icon(Icons.list_alt),
+                  onPressed: () => setState(() => _showTasks = true),
+                ),
+              IconButton(
+                tooltip: '关闭',
+                icon: const Icon(Icons.close),
+                onPressed: widget.onClose,
+              ),
+            ],
           ),
-          if (PlatformUtils.isMobile) ...[
-            const Spacer(),
-            Padding(
-              padding: const .only(left: 6, right: 16),
-              child: StreamBuilder(
-                stream: Connectivity().onConnectivityChanged,
-                builder: (context, snapshot) {
-                  if (snapshot.data case final data?) {
-                    return Icon(
-                      data.contains(ConnectivityResult.wifi)
-                          ? Icons.wifi
-                          : Icons.signal_cellular_alt,
-                      size: 20,
-                      color: colorScheme.primary,
-                    );
-                  }
-                  return const SizedBox.shrink();
-                },
-              ),
-            ),
-          ] else if (kDebugMode)
-            Padding(
-              padding: const .only(left: 6),
-              child: Icon(
-                Icons.wifi,
-                size: 20,
-                color: colorScheme.primary,
-              ),
-            ),
+          if (_showTasks)
+            const Expanded(child: DownloadTaskView())
+          else ...[
+            _buildHeader(),
+            _buildBody(),
+            Divider(height: 1, color: dividerColor),
+            _buildFooter(dividerColor),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildPopupMenuChild(String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            text,
-            style: const TextStyle(height: 1),
-            strutStyle: const StrutStyle(height: 1, leading: 0),
+  Widget _buildHeader() {
+    return DownloadModeControls(
+      mode: _mode,
+      allowFiles: Platform.isAndroid,
+      onMode: (mode) async {
+        if (mode != SaveMode.cache &&
+            !await ImageUtils.checkPermissionDependOnSdkInt()) {
+          return;
+        }
+        if (!mounted) return;
+        setState(() {
+          _mode = mode;
+          if (mode == SaveMode.audio &&
+              ![
+                AudioQuality.k192,
+                AudioQuality.k132,
+                AudioQuality.k64,
+              ].contains(_audioQuality)) {
+            _audioQuality = AudioQuality.k192;
+          }
+        });
+      },
+      videoQuality: _quality,
+      audioQuality: _audioQuality,
+      onVideoQuality: (value) => setState(() => _quality = value),
+      onAudioQuality: (value) => setState(() => _audioQuality = value),
+      share: _share,
+      onShare: (value) {
+        setState(() => _share = value);
+        GStorage.setting.put('clip.share', value);
+      },
+      cacheControl: Builder(
+        builder: (context) => iconButton(
+          size: 34,
+          iconSize: 20,
+          tooltip: '缓存字幕/分段',
+          onPressed: () {
+            _downloadService.toggleCachePlayInfo();
+            (context as Element).markNeedsBuild();
+          },
+          icon: Icon(
+            _downloadService.cachePlayInfo
+                ? Icons.subtitles_outlined
+                : Icons.subtitles_off_outlined,
+            color: _downloadService.cachePlayInfo
+                ? colorScheme.onSurfaceVariant
+                : colorScheme.outline,
           ),
-          Icon(
-            size: 18,
-            Icons.keyboard_arrow_down,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -259,7 +245,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
       child: Material(
         type: MaterialType.transparency,
         child: CustomScrollView(
-          controller: widget.scrollController,
+          controller: _scrollController,
           slivers: [
             SliverPadding(
               padding: const EdgeInsets.only(bottom: 100),
@@ -328,7 +314,8 @@ class _DownloadPanelState extends State<DownloadPanel> {
       return false;
     }
 
-    if (cidSet.contains(cid)) {
+    if (cidSet.contains(cid) &&
+        !(episode is ugc.EpisodeItem && episode.pages!.length > 1)) {
       if (kDebugMode) {
         SmartDialog.showToast('downloaded');
       }
@@ -356,6 +343,48 @@ class _DownloadPanelState extends State<DownloadPanel> {
     }
 
     try {
+      if (_mode != SaveMode.cache) {
+        late final ClipSource source;
+        switch (episode) {
+          case Part part:
+            final detail = widget.videoDetail;
+            source = ClipSource(
+              '${parent?.title ?? detail?.title ?? '视频'}'
+              '${part.part == null ? '' : ' · ${part.part}'}',
+              parent?.bvid ??
+                  (parent?.aid == null
+                      ? detail!.bvid!
+                      : IdUtils.av2bv(parent!.aid!)),
+              cid,
+              cover: parent?.arc?.pic ?? detail?.pic,
+            );
+          case ugc.EpisodeItem item:
+            source = ClipSource(
+              item.title ?? '视频',
+              item.bvid ?? IdUtils.av2bv(item.aid!),
+              cid,
+              cover: item.arc?.pic,
+            );
+          case pgc.EpisodeItem item:
+            source = ClipSource(
+              item.showTitle ?? item.title ?? '视频',
+              item.bvid ?? '',
+              cid,
+              type: widget.videoDetailController.downloadVideoType,
+              epId: item.epId ?? item.id,
+              seasonId: widget.pgcItem?.seasonId,
+              language: widget.videoDetailController.currLang.value,
+              cover: item.cover,
+            );
+        }
+        ClipQueue.instance.add(source, (
+          audio: _mode == SaveMode.audio,
+          quality: _mode == SaveMode.audio ? _audioQuality.code : _quality.code,
+          share: _share,
+          allParts: true,
+        ));
+        return true;
+      }
       final seasonInfo = _seasonInfo(episode, parent);
       switch (episode) {
         case Part part:
@@ -611,11 +640,11 @@ class _DownloadPanelState extends State<DownloadPanel> {
       child: Row(
         children: [
           _buildBottomBtn(
-            text: '缓存全部',
+            text: _mode == SaveMode.cache ? '缓存全部' : '下载全部',
             onTap: () {
               showConfirmDialog(
                 context: context,
-                title: const Text('确定缓存全部？'),
+                title: Text(_mode == SaveMode.cache ? '确定缓存全部？' : '确定下载全部？'),
                 onConfirm: () {
                   for (int i = 0; i < widget.episodes.length; i++) {
                     _onDownload(
@@ -637,10 +666,8 @@ class _DownloadPanelState extends State<DownloadPanel> {
             ),
           ),
           _buildBottomBtn(
-            text: '查看缓存',
-            onTap: () => Navigator.of(context).push(
-              GetPageRoute(page: () => const DownloadPage()),
-            ),
+            text: '查看列表',
+            onTap: () => setState(() => _showTasks = true),
           ),
         ],
       ),

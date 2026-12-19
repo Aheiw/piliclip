@@ -72,6 +72,7 @@ class ClipSource {
     this.epId,
     this.seasonId,
     this.language,
+    this.cover,
   });
   final String title;
   final String bvid;
@@ -80,6 +81,29 @@ class ClipSource {
   final int? epId;
   final int? seasonId;
   final String? language;
+  final String? cover;
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'bvid': bvid,
+    'cid': cid,
+    'type': type.name,
+    'epId': epId,
+    'seasonId': seasonId,
+    'language': language,
+    'cover': cover,
+  };
+
+  factory ClipSource.fromJson(Map<String, dynamic> json) => ClipSource(
+    json['title'] as String,
+    json['bvid'] as String,
+    json['cid'] as int,
+    type: VideoType.values.byName(json['type'] as String),
+    epId: json['epId'] as int?,
+    seasonId: json['seasonId'] as int?,
+    language: json['language'] as String?,
+    cover: json['cover'] as String?,
+  );
 
   static Future<List<ClipSource>> expand(
     FavDetailItemModel item,
@@ -103,18 +127,21 @@ class ClipSource {
           type: VideoType.pgc,
           epId: item.id,
           seasonId: info.seasonId,
+          cover: item.cover,
         ),
       ];
     }
     final bv = item.bvid;
     if (bv == null || bv.isEmpty) return [];
     if (!all && item.ugc?.firstCid != null) {
-      return [ClipSource(title, bv, item.ugc!.firstCid!)];
+      return [ClipSource(title, bv, item.ugc!.firstCid!, cover: item.cover)];
     }
     final info = (await VideoHttp.videoIntro(bvid: bv)).data;
     final pages = info.pages;
     if (pages == null || pages.isEmpty) {
-      return info.cid == null ? [] : [ClipSource(title, bv, info.cid!)];
+      return info.cid == null
+          ? []
+          : [ClipSource(title, bv, info.cid!, cover: item.cover)];
     }
     return [
       for (final page in pages.take(all ? pages.length : 1))
@@ -125,6 +152,7 @@ class ClipSource {
                 : 'P${page.page ?? page.cid} $title ${page.part ?? ''}',
             bv,
             page.cid!,
+            cover: item.cover,
           ),
     ];
   }

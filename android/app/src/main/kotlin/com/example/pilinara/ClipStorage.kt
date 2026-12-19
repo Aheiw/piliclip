@@ -67,9 +67,23 @@ object ClipStorage {
         return media?.toString().orEmpty()
     }
 
-    fun share(activity: Activity, saved: String) {
+    private fun readableUri(activity: Activity, saved: String): Uri {
         val uri = Uri.parse(saved)
         require(uri.authority == MediaStore.AUTHORITY && uri.scheme == "content")
+        checkNotNull(activity.contentResolver.openAssetFileDescriptor(uri, "r")).use { }
+        return uri
+    }
+
+    fun open(activity: Activity, saved: String) {
+        val uri = readableUri(activity, saved)
+        activity.startActivity(Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, checkNotNull(activity.contentResolver.getType(uri)))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
+    }
+
+    fun share(activity: Activity, saved: String) {
+        val uri = readableUri(activity, saved)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = checkNotNull(activity.contentResolver.getType(uri))
             putExtra(Intent.EXTRA_STREAM, uri)

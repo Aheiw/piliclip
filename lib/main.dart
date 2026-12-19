@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
-import 'package:PiliPlus/pages/download/clip_panel.dart';
+import 'package:PiliPlus/services/download/clip_queue.dart';
 import 'package:PiliPlus/common/widgets/back_detector.dart';
 import 'package:PiliPlus/common/widgets/custom_toast.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
@@ -101,6 +101,7 @@ void main() async {
   await _initAppPath();
   try {
     await GStorage.init();
+    ClipQueue.instance.restore();
   } catch (e) {
     await Utils.copyText(e.toString(), needToast: false);
     if (kDebugMode) debugPrint('GStorage init error: $e');
@@ -331,9 +332,6 @@ class MyApp extends StatelessWidget {
 
   // 修复后的 Builder 方法
   static Widget _builder(BuildContext context, Widget? child) {
-    if (Platform.isAndroid) {
-      child = Stack(fit: StackFit.expand, children: [child!, const ClipBar()]);
-    }
     final uiScale = Pref.uiScale;
     var mediaQuery = MediaQuery.of(context);
     final textScaler = TextScaler.linear(Pref.defaultTextScale);
