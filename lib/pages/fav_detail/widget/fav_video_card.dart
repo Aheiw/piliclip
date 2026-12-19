@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
@@ -69,7 +71,7 @@ class FavVideoCardH extends StatelessWidget {
 
     final onLongPress = isSort || enableMultiSelect
         ? null
-        : isOwner && !enableMultiSelect
+        : isOwner || (Platform.isAndroid && ctr is FavDetailController)
         ? () {
             ctr!
               ..enableMultiSelect.value = true

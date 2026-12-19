@@ -136,14 +136,14 @@ abstract final class Mp4DownloadService {
       }
 
       final downloads = <Future<void>>[
-        _download(videoUrl, videoFile, cancelToken, (received, total) {
+        downloadStream(videoUrl, videoFile, cancelToken, (received, total) {
           if (total > 0) videoRatio = (received / total).clamp(0, 1);
           updateDownloadProgress();
         }),
       ];
       if (audioFile != null) {
         downloads.add(
-          _download(audioUrl!, audioFile, cancelToken, (received, total) {
+          downloadStream(audioUrl!, audioFile, cancelToken, (received, total) {
             if (total > 0) audioRatio = (received / total).clamp(0, 1);
             updateDownloadProgress();
           }),
@@ -239,7 +239,7 @@ abstract final class Mp4DownloadService {
     }
   }
 
-  static Future<void> _download(
+  static Future<void> downloadStream(
     String url,
     File destination,
     CancelToken cancelToken,

@@ -1,0 +1,316 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:PiliPlus/http/loading_state.dart' as api;
+import 'package:PiliPlus/models/common/fav_order_type.dart';
+import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
+import 'package:PiliPlus/services/download/clip_source.dart';
+import 'package:PiliPlus/services/download/mp4_download_service.dart';
+import 'package:PiliPlus/services/download/mp4_mux_arguments.dart';
+import 'package:dio/dio.dart';
+import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:path_provider/path_provider.dart';
+
+enum ClipState {
+  waiting('等待中'),
+  loading('解析中'),
+  downloading('下载中'),
+  muxing('封装中'),
+  saving('保存中'),
+  done('已保存'),
+  skipped('已跳过'),
+  failed('失败'),
+  cancelled('已取消');
+
+  const ClipState(this.label);
+  final String label;
+}
+
+class ClipJob {
+  ClipJob(
+    this.title,
+    this.options, {
+    this.folder,
+    this.source,
+    this.item,
+    this.load,
+  });
+  final String title;
+  final String? folder;
+  final ClipOptions options;
+  final ClipSource? source;
+  final FavDetailItemModel? item;
+  final Future<List<FavDetailItemModel>> Function(void Function(int))? load;
+  ClipState state = ClipState.waiting;
+  CancelToken token = CancelToken();
+  String? uri;
+  String message = '';
+  double? progress;
+  int? session;
+  bool get pending => state.index <= ClipState.saving.index;
+  bool get cancellable =>
+      pending && state != ClipState.saving && !token.isCancelled;
+  String get status =>
+      '${options.audio ? 'M4A' : 'MP4'} · ${state.label} $message';
+}
+
+class ClipQueue extends ChangeNotifier {
+  static final instance = ClipQueue();
+  static const _channel = MethodChannel('PiliNara');
+  final jobs = <ClipJob>[];
+  ClipJob? active;
+  bool collapsed = false;
+  bool panelOpen = false;
+  void setPanel(bool open) {
+    panelOpen = open;
+    notifyListeners();
+  }
+
+  void toggle() {
+    collapsed = !collapsed;
+    notifyListeners();
+  }
+
+  void add(ClipSource source, ClipOptions options) {
+    jobs.add(ClipJob(source.title, options, source: source));
+    _start();
+  }
+
+  void folder(
+    int id,
+    String name,
+    FavOrderType order,
+    ClipOptions options,
+    List<FavDetailItemModel>? selected,
+  ) {
+    final dir = clipName(name);
+    if (selected == null) {
+      jobs.add(
+        ClipJob(
+          name,
+          options,
+          folder: dir,
+          load: (progress) => loadFolder(id, order, progress),
+        ),
+      );
+    } else {
+      jobs.addAll(_items(selected, options, dir));
+    }
+    _start();
+  }
+
+  Iterable<ClipJob> _items(
+    List<FavDetailItemModel> items,
+    ClipOptions options,
+    String dir,
+  ) => items.map(
+    (item) => ClipJob(item.title ?? '收藏视频', options, folder: dir, item: item),
+  );
+
+  void cancel(ClipJob job) {
+    if (!job.cancellable) return;
+    job.token.cancel();
+    if (job.session case final id?) unawaited(FFmpegKit.cancel(id));
+    if (job != active) job.state = ClipState.cancelled;
+    notifyListeners();
+  }
+
+  void retry(ClipJob job) {
+    if (job.pending || job.state == ClipState.done) return;
+    job
+      ..token = CancelToken()
+      ..state = ClipState.waiting
+      ..progress = null
+      ..message = '';
+    _start();
+  }
+
+  Future<void> share(ClipJob job) async {
+    try {
+      await _channel.invokeMethod<void>('shareClip', {'uri': job.uri});
+    } catch (_) {
+      SmartDialog.showToast('无法打开分享，请在下载目录中查看文件');
+    }
+  }
+
+  void _start() {
+    notifyListeners();
+    if (active == null) unawaited(_drain());
+  }
+
+  Future<void> _drain() async {
+    while (true) {
+      final index = jobs.indexWhere((j) => j.state == ClipState.waiting);
+      if (index < 0) break;
+      final job = jobs[index];
+      active = job;
+      job.state = ClipState.loading;
+      notifyListeners();
+      try {
+        if (job.source != null) {
+          await _export(job);
+          job.state = ClipState.done;
+          if (job.options.share &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed) {
+            await share(job);
+          }
+        } else {
+          final children = await _expand(job);
+          _check(job);
+          if (children.isEmpty) {
+            job
+              ..state = ClipState.skipped
+              ..message = '无可下载内容';
+          } else {
+            jobs.replaceRange(index, index + 1, children);
+          }
+        }
+      } catch (e) {
+        job.state = job.token.isCancelled
+            ? ClipState.cancelled
+            : e is api.Error
+            ? ClipState.skipped
+            : ClipState.failed;
+        job.message = job.token.isCancelled
+            ? ''
+            : switch (e) {
+                api.Error() => e.errMsg ?? '内容不可用',
+                StateError() => e.message,
+                PlatformException() || FileSystemException() => '请检查存储空间和权限',
+                _ => '请检查网络后重试',
+              };
+      }
+      job.progress = null;
+      active = null;
+      notifyListeners();
+    }
+    final failed = jobs
+        .where(
+          (j) => j.state == ClipState.failed || j.state == ClipState.skipped,
+        )
+        .length;
+    SmartDialog.showToast(
+      failed > 0 ? '队列已结束，$failed 项失败或跳过，可在文件下载中重试' : '下载队列已结束',
+    );
+  }
+
+  Future<List<ClipJob>> _expand(ClipJob job) async {
+    if (job.load case final load?) {
+      final items = await load((page) {
+        _check(job);
+        job.message = '第 $page 页';
+        notifyListeners();
+      });
+      return _items(items, job.options, job.folder!).toList();
+    }
+    final parts = await ClipSource.expand(job.item!, job.options.allParts);
+    return [
+      for (final part in parts)
+        ClipJob(part.title, job.options, folder: job.folder, source: part),
+    ];
+  }
+
+  void _check(ClipJob job) {
+    if (job.token.isCancelled) throw const ClipCancelled();
+  }
+
+  Future<void> _export(ClipJob job) async {
+    final streams = await job.source!.resolve(job.options);
+    _check(job);
+    final dir = await (await getTemporaryDirectory()).createTemp('piliclip-');
+    try {
+      final audio = job.options.audio;
+      final suffix = audio ? 'm4a' : 'mp4';
+      final output = File('${dir.path}/out.$suffix');
+      final first = File('${dir.path}/stream.m4s');
+      final second = File('${dir.path}/sound.m4s');
+      final separate = streams.audio != null && streams.video != null;
+      job.state = ClipState.downloading;
+      notifyListeners();
+      final timer = Stopwatch()..start();
+      var last = 0;
+      var bytes = 0;
+      var previous = 0;
+      Future<void> download(String url, File file, int index) async {
+        _check(job);
+        await Mp4DownloadService.downloadStream(url, file, job.token, (
+          n,
+          total,
+        ) {
+          final now = timer.elapsedMilliseconds;
+          if (now - last < 250 && n != total) return;
+          job.progress = total > 0
+              ? (index + n / total) / (separate ? 2 : 1)
+              : null;
+          if (now > last) {
+            job.message =
+                '${((bytes + n - previous) * 1000 / (now - last) / 1048576).toStringAsFixed(1)} MB/s';
+          }
+          last = now;
+          previous = bytes + n;
+          notifyListeners();
+        });
+        bytes += await file.length();
+      }
+
+      await download(streams.video ?? streams.audio!, first, 0);
+      if (separate) await download(streams.audio!, second, 1);
+      _check(job);
+      job
+        ..progress = null
+        ..message = ''
+        ..state = ClipState.muxing;
+      notifyListeners();
+      final args = audio
+          ? Mp4MuxArguments.audio(
+              first.path,
+              output.path,
+              transcode: streams.audio == null,
+            )
+          : Mp4MuxArguments.build(
+              videoPath: first.path,
+              audioPath: separate ? second.path : null,
+              outputPath: output.path,
+              isDash: separate,
+            );
+      final done = Completer<bool>();
+      final session = await FFmpegKit.executeWithArgumentsAsync(args, (
+        s,
+      ) async {
+        final code = await s.getReturnCode();
+        done.complete(code != null && ReturnCode.isSuccess(code));
+      });
+      job.session = session.getSessionId();
+      if (job.token.isCancelled) await FFmpegKit.cancel(job.session);
+      final ok = await done.future;
+      job.session = null;
+      _check(job);
+      if (!ok || !output.existsSync() || await output.length() == 0) {
+        throw StateError('封装失败');
+      }
+      _check(job);
+      job.state = ClipState.saving;
+      notifyListeners();
+      job.uri = await _channel.invokeMethod<String>('saveClip', {
+        'source': output.path,
+        'name': '${clipName(job.title)}.$suffix',
+        'folder': job.folder,
+      });
+    } finally {
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        debugPrint('PiliClip temporary file cleanup failed');
+      }
+    }
+  }
+}
+
+class ClipCancelled implements Exception {
+  const ClipCancelled();
+}

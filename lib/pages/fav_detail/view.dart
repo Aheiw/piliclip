@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
@@ -14,6 +16,8 @@ import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/pages/common/page_order/page_order_btn_mixin.dart';
 import 'package:PiliPlus/pages/dynamics_repost/view.dart';
+import 'package:PiliPlus/pages/download/clip_panel.dart';
+import 'package:PiliPlus/services/download/clip_source.dart';
 import 'package:PiliPlus/pages/fav_detail/controller.dart';
 import 'package:PiliPlus/pages/fav_detail/widget/fav_video_card.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
@@ -103,7 +107,10 @@ class _FavDetailPageState extends State<FavDetailPage>
               ),
             ),
             body: refreshIndicator(
-              onRefresh: controller.onRefresh,
+              onRefresh: () async {
+                if (!controller.enableMultiSelect.value)
+                  await controller.onRefresh();
+              },
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 controller: controller.scrollController,
@@ -146,9 +153,14 @@ class _FavDetailPageState extends State<FavDetailPage>
                 ),
                 Obx(
                   () {
-                    return Text(
-                      '已选: ${controller.checkedCount}',
-                      style: const TextStyle(fontSize: 15),
+                    return Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '已选: ${controller.checkedCount}',
+                          style: const TextStyle(fontSize: 15),
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -312,7 +324,75 @@ class _FavDetailPageState extends State<FavDetailPage>
     ];
   }
 
+  bool _selecting = false;
+
+  Future<void> _selectAll() async {
+    if (_selecting) return;
+    _selecting = true;
+    try {
+      if (controller.isLoading) {
+        SmartDialog.showToast('正在加载，请稍后再全选');
+        return;
+      }
+      if (!controller.isEnd) {
+        final rows = await loadFolder(
+          controller.mediaId,
+          controller.order.value,
+          (page) {
+            if (!mounted || !controller.enableMultiSelect.value)
+              throw StateError('cancelled');
+          },
+        );
+        if (!mounted || !controller.enableMultiSelect.value) return;
+        controller.isEnd = true;
+        controller.loadingState.value = Success(
+          controller.pageDesc ? rows.reversed.toList() : rows,
+        );
+      }
+      controller.handleSelect(checked: true);
+    } catch (_) {
+      if (mounted && controller.enableMultiSelect.value)
+        SmartDialog.showToast('加载全部收藏失败，请重试');
+    } finally {
+      _selecting = false;
+    }
+  }
+
   List<Widget> _selectActions(ThemeData theme) {
+    if (Platform.isAndroid) {
+      return [
+        TextButton(onPressed: _selectAll, child: const Text('全选')),
+        IconButton(
+          tooltip: '下载已选',
+          onPressed: () => downloadFolder(context, controller, selected: true),
+          icon: const Icon(Icons.download_outlined),
+        ),
+        if (controller.isOwner)
+          StaticPopupMenuButton(
+            icon: const Icon(Icons.more_vert),
+            itemBuilder: (_) => [
+              for (final copy in [true, false])
+                PopupMenuItem(
+                  onTap: () => RequestUtils.onCopyOrMove<FavDetailItemModel>(
+                    context: context,
+                    isCopy: copy,
+                    ctr: controller,
+                    mediaId: controller.mediaId,
+                    mid: controller.account.mid,
+                  ),
+                  child: Text(copy ? '复制' : '移动'),
+                ),
+              PopupMenuItem(
+                onTap: controller.onRemove,
+                child: Text(
+                  '删除',
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            ],
+          ),
+      ];
+    }
     final btnStyle = TextButton.styleFrom(visualDensity: .compact);
     final textStyle = TextStyle(color: theme.colorScheme.onSurfaceVariant);
     return [
@@ -389,6 +469,20 @@ class _FavDetailPageState extends State<FavDetailPage>
                           src: folderInfo.cover,
                         ),
                       ),
+                      if (Platform.isAndroid && folderInfo.mediaCount > 0)
+                        Positioned(
+                          left: 6,
+                          bottom: 6,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: () =>
+                                downloadFolder(context, controller),
+                            icon: const Icon(Icons.download_outlined, size: 18),
+                            label: const Text('下载全部'),
+                          ),
+                        ),
                       Positioned(
                         right: 6,
                         top: 6,
@@ -484,7 +578,7 @@ class _FavDetailPageState extends State<FavDetailPage>
                 gridDelegate: gridDelegate,
                 itemBuilder: (context, index) {
                   if (index == response.length) {
-                    controller.onLoadMore();
+                    if (!_selecting) controller.onLoadMore();
                     return Container(
                       height: 60,
                       alignment: Alignment.center,

@@ -1,4 +1,25 @@
 abstract final class Mp4MuxArguments {
+  static List<String> audio(
+    String input,
+    String output, {
+    bool transcode = false,
+  }) => [
+    '-y',
+    '-hide_banner',
+    '-i',
+    input,
+    '-map',
+    '0:a:0',
+    '-vn',
+    '-c:a',
+    if (transcode) ...['aac', '-b:a', '192k'] else 'copy',
+    '-movflags',
+    '+faststart',
+    '-f',
+    'ipod',
+    output,
+  ];
+
   static List<String> build({
     required String videoPath,
     required String? audioPath,

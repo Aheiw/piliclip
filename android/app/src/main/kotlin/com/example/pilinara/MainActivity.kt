@@ -17,6 +17,27 @@ class MainActivity : AudioServiceActivity() {
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "PiliNara")
         methodChannel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "saveClip" -> {
+                    val source = call.argument<String>("source")!!
+                    val name = call.argument<String>("name")!!
+                    val folder = call.argument<String>("folder")
+                    Thread {
+                        try {
+                            val saved = ClipStorage.save(applicationContext, source, name, folder)
+                            runOnUiThread { result.success(saved) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("save", e.message, null) }
+                        }
+                    }.start()
+                }
+                "shareClip" -> {
+                    try {
+                        ClipStorage.share(this, call.argument<String>("uri")!!)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("share", e.message, null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

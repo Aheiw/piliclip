@@ -1,5 +1,7 @@
 import 'dart:io' show Platform;
 
+import 'package:PiliPlus/pages/download/clip_panel.dart';
+
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
@@ -353,7 +355,9 @@ class _DownloadPageState extends State<DownloadPage>
               // 更新弹幕 / 更新片段来自 mixin，作用于选中的整个合集
               updateBtn(),
               TextButton(
-                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
                 onPressed: _controller.checkedCount == 0
                     ? null
                     : _addSelectedToFolders,
@@ -373,6 +377,12 @@ class _DownloadPageState extends State<DownloadPage>
             child: AppBar(
               title: const Text('离线缓存'),
               actions: [
+                if (Platform.isAndroid)
+                  IconButton(
+                    tooltip: '文件下载',
+                    onPressed: showClipQueue,
+                    icon: const Icon(Icons.downloading_outlined),
+                  ),
                 IconButton(
                   tooltip: '搜索',
                   onPressed: () async {
