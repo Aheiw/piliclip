@@ -74,7 +74,10 @@ jobs:
               run: lib/scripts/build.ps1 android
 
             - name: Test cache and file downloads
-              run: flutter test --no-pub test/clip_download_test.dart test/clip_record_test.dart test/download_panel_test.dart test/mp4_download_service_test.dart
+              run: |
+                  sudo apt-get update -qq
+                  sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev
+                  flutter test --no-pub test/clip_download_test.dart test/clip_record_test.dart test/download_panel_test.dart test/mp4_download_service_test.dart
 
             - name: flutter build apk
               run: flutter build apk --release --target-platform android-arm,android-arm64,android-x64 --split-per-abi --dart-define-from-file=pili_release.json --no-pub
