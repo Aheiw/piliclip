@@ -87,6 +87,9 @@ class _DownloadPanelState extends State<DownloadPanel> {
       GStorage.setting.get('clip.share', defaultValue: false) == true;
   VideoQuality _quality = VideoQuality.fromCode(Pref.defaultVideoQa);
   AudioQuality _audioQuality = AudioQuality.fromCode(Pref.defaultAudioQa);
+  ClipAudioFormat _audioFormat = ClipAudioFormat.fromName(
+    GStorage.setting.get('clip.audioFormat'),
+  );
 
   late ColorScheme colorScheme;
 
@@ -212,6 +215,11 @@ class _DownloadPanelState extends State<DownloadPanel> {
       audioQuality: _audioQuality,
       onVideoQuality: (value) => setState(() => _quality = value),
       onAudioQuality: (value) => setState(() => _audioQuality = value),
+      audioFormat: _audioFormat,
+      onAudioFormat: (value) {
+        setState(() => _audioFormat = value);
+        GStorage.setting.put('clip.audioFormat', value.name);
+      },
       share: _share,
       onShare: (value) {
         setState(() => _share = value);
@@ -380,6 +388,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
         ClipQueue.instance.add(source, (
           audio: _mode == SaveMode.audio,
           quality: _mode == SaveMode.audio ? _audioQuality.code : _quality.code,
+          audioFormat: _audioFormat,
           share: _share,
           allParts: true,
         ));

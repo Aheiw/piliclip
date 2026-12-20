@@ -10,6 +10,7 @@ import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/download_panel/mode_controls.dart';
 import 'package:PiliPlus/pages/video/download_panel/view.dart';
 import 'package:PiliPlus/services/download/clip_queue.dart';
+import 'package:PiliPlus/services/download/clip_source.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter/rendering.dart';
@@ -163,6 +164,8 @@ void main() {
               audioQuality: AudioQuality.k192,
               onVideoQuality: (_) {},
               onAudioQuality: (_) {},
+              audioFormat: ClipAudioFormat.mp3,
+              onAudioFormat: (_) {},
               share: share,
               onShare: (v) => update(() => share = v),
             ),
@@ -176,6 +179,7 @@ void main() {
     expect(mode, SaveMode.audio);
     expect(find.byType(DropdownButton<VideoQuality>), findsNothing);
     expect(find.byType(DropdownButton<AudioQuality>), findsOneWidget);
+    expect(find.byType(DropdownButton<ClipAudioFormat>), findsOneWidget);
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(share, true);
@@ -190,8 +194,20 @@ void main() {
     tester,
   ) async {
     Get.put<DownloadService>(_Downloads());
-    const video = (audio: false, quality: 80, share: false, allParts: true);
-    const audio = (audio: true, quality: 30280, share: false, allParts: true);
+    const video = (
+      audio: false,
+      quality: 80,
+      audioFormat: ClipAudioFormat.mp3,
+      share: false,
+      allParts: true,
+    );
+    const audio = (
+      audio: true,
+      quality: 30280,
+      audioFormat: ClipAudioFormat.mp3,
+      share: false,
+      allParts: true,
+    );
     ClipQueue.instance.jobs.addAll([
       ClipJob('完成的视频', video)
         ..state = ClipState.done

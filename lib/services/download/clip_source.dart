@@ -9,7 +9,29 @@ import 'package:PiliPlus/models_new/fav/fav_detail/data.dart';
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 
-typedef ClipOptions = ({bool audio, int quality, bool share, bool allParts});
+enum ClipAudioFormat {
+  mp3('MP3'),
+  m4a('M4A');
+
+  const ClipAudioFormat(this.label);
+  final String label;
+
+  static ClipAudioFormat fromName(
+    Object? value, {
+    ClipAudioFormat fallback = mp3,
+  }) => values.firstWhere(
+    (format) => format.name == value,
+    orElse: () => fallback,
+  );
+}
+
+typedef ClipOptions = ({
+  bool audio,
+  int quality,
+  ClipAudioFormat audioFormat,
+  bool share,
+  bool allParts,
+});
 typedef ClipStreams = ({String? video, String? audio});
 
 String clipName(String title) {

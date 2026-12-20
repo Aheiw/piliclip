@@ -6,7 +6,13 @@ import 'package:PiliPlus/services/download/clip_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const options = (audio: true, quality: 30280, share: false, allParts: true);
+  const options = (
+    audio: true,
+    quality: 30280,
+    audioFormat: ClipAudioFormat.mp3,
+    share: false,
+    allParts: true,
+  );
   test('completed files retain source, cover and URI after restart', () {
     final original =
         ClipJob(
@@ -32,6 +38,18 @@ void main() {
     expect(restored.source!.toJson(), original.source!.toJson());
     expect(restored.options, options);
     expect(restored.folder, '收藏夹');
+    expect(restored.status, contains('MP3'));
+  });
+  test('legacy audio jobs retain their M4A output format', () {
+    final original = ClipJob(
+      '旧音频',
+      options,
+      source: const ClipSource('旧音频', 'BV1', 42),
+    );
+    final json = original.toJson()..remove('audioFormat');
+    final restored = ClipJob.fromJson(json);
+    expect(restored.options.audioFormat, ClipAudioFormat.m4a);
+    expect(restored.status, contains('M4A'));
   });
   test('interrupted and cancelled jobs remain manually retryable', () {
     for (final status in ClipState.values.where((s) => s != ClipState.done)) {

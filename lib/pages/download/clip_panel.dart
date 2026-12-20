@@ -21,6 +21,7 @@ Future<void> downloadFolder(
   final order = controller.order.value;
   final prefs = GStorage.setting;
   var audio = prefs.get('clip.audio', defaultValue: false) == true;
+  var audioFormat = ClipAudioFormat.fromName(prefs.get('clip.audioFormat'));
   var videoQ = prefs.get('clip.videoQuality', defaultValue: 0) as int;
   var audioQ = prefs.get('clip.audioQuality', defaultValue: 0) as int;
   var allParts = true;
@@ -54,7 +55,7 @@ Future<void> downloadFolder(
             SegmentedButton<bool>(
               segments: const [
                 ButtonSegment(value: false, label: Text('视频 MP4')),
-                ButtonSegment(value: true, label: Text('音频 M4A')),
+                ButtonSegment(value: true, label: Text('音频')),
               ],
               selected: {audio},
               onSelectionChanged: (v) => update(() => audio = v.single),
@@ -74,6 +75,23 @@ Future<void> downloadFolder(
                 }
               }),
             ),
+            if (audio)
+              DropdownButton<ClipAudioFormat>(
+                isExpanded: true,
+                value: audioFormat,
+                items: [
+                  for (final format in ClipAudioFormat.values)
+                    DropdownMenuItem(
+                      value: format,
+                      child: Text('音频格式 ${format.label}'),
+                    ),
+                ],
+                onChanged: (format) {
+                  if (format != null) {
+                    update(() => audioFormat = format);
+                  }
+                },
+              ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(allParts ? '下载全部分 P' : '仅下载第一 P'),
@@ -86,6 +104,7 @@ Future<void> downloadFolder(
               onPressed: () => Navigator.pop<ClipOptions>(context, (
                 audio: audio,
                 quality: audio ? audioQ : videoQ,
+                audioFormat: audioFormat,
                 share: false,
                 allParts: allParts,
               )),
@@ -106,6 +125,7 @@ Future<void> downloadFolder(
   }
   await prefs.putAll({
     'clip.audio': audio,
+    'clip.audioFormat': audioFormat.name,
     if (audio) 'clip.audioQuality': audioQ else 'clip.videoQuality': videoQ,
   });
   ClipQueue.instance.folder(id, folder.title, order, options, items);

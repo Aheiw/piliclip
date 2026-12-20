@@ -19,7 +19,11 @@ object ClipStorage {
         val input = File(source)
         require(input.isFile && input.length() > 0)
         require(listOfNotNull(name, folder).all { it.isNotBlank() && it != "." && it != ".." && it == File(it).name })
-        val mime = if (name.endsWith(".m4a")) "audio/mp4" else "video/mp4"
+        val mime = when {
+            name.endsWith(".mp3", ignoreCase = true) -> "audio/mpeg"
+            name.endsWith(".m4a", ignoreCase = true) -> "audio/mp4"
+            else -> "video/mp4"
+        }
         val dir = "PiliClip" + (folder?.let { "/$it" } ?: "")
         val resolver = context.contentResolver
         if (Build.VERSION.SDK_INT >= 29) {

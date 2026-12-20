@@ -1,24 +1,49 @@
+import 'package:PiliPlus/services/download/clip_source.dart';
+
 abstract final class Mp4MuxArguments {
   static List<String> audio(
     String input,
     String output, {
+    ClipAudioFormat format = ClipAudioFormat.m4a,
+    int quality = 30280,
     bool transcode = false,
-  }) => [
-    '-y',
-    '-hide_banner',
-    '-i',
-    input,
-    '-map',
-    '0:a:0',
-    '-vn',
-    '-c:a',
-    if (transcode) ...['aac', '-b:a', '192k'] else 'copy',
-    '-movflags',
-    '+faststart',
-    '-f',
-    'ipod',
-    output,
-  ];
+  }) {
+    final args = <String>[
+      '-y',
+      '-hide_banner',
+      '-i',
+      input,
+      '-map',
+      '0:a:0',
+      '-vn',
+      '-c:a',
+    ];
+    if (format == ClipAudioFormat.mp3) {
+      args.addAll([
+        'libmp3lame',
+        '-b:a',
+        '${_mp3Bitrate(quality)}k',
+        '-f',
+        'mp3',
+      ]);
+    } else {
+      args.addAll([
+        if (transcode) ...['aac', '-b:a', '192k'] else 'copy',
+        '-movflags',
+        '+faststart',
+        '-f',
+        'ipod',
+      ]);
+    }
+    args.add(output);
+    return args;
+  }
+
+  static int _mp3Bitrate(int quality) => switch (quality) {
+    30216 => 64,
+    30232 => 128,
+    _ => 192,
+  };
 
   static List<String> build({
     required String videoPath,

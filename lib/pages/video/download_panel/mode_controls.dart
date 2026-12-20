@@ -1,4 +1,5 @@
 import 'package:PiliPlus/models/common/video/base_quality.dart';
+import 'package:PiliPlus/services/download/clip_source.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum SaveMode { cache, video, audio }
@@ -12,6 +13,8 @@ class DownloadModeControls extends StatelessWidget {
     required this.audioQuality,
     required this.onVideoQuality,
     required this.onAudioQuality,
+    required this.audioFormat,
+    required this.onAudioFormat,
     required this.share,
     required this.onShare,
     this.cacheControl,
@@ -23,6 +26,8 @@ class DownloadModeControls extends StatelessWidget {
   final AudioQuality audioQuality;
   final ValueChanged<VideoQuality> onVideoQuality;
   final ValueChanged<AudioQuality> onAudioQuality;
+  final ClipAudioFormat audioFormat;
+  final ValueChanged<ClipAudioFormat> onAudioFormat;
   final bool share;
   final ValueChanged<bool> onShare;
   final Widget? cacheControl;
@@ -90,6 +95,26 @@ class DownloadModeControls extends StatelessWidget {
                     ],
                     onChanged: (q) {
                       if (q != null) onAudioQuality(q);
+                    },
+                  ),
+                ],
+              ),
+            if (mode == SaveMode.audio)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('格式 '),
+                  DropdownButton<ClipAudioFormat>(
+                    value: audioFormat,
+                    items: [
+                      for (final format in ClipAudioFormat.values)
+                        DropdownMenuItem(
+                          value: format,
+                          child: Text(format.label),
+                        ),
+                    ],
+                    onChanged: (format) {
+                      if (format != null) onAudioFormat(format);
                     },
                   ),
                 ],

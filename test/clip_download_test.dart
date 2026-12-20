@@ -6,6 +6,10 @@ import 'package:PiliPlus/services/download/mp4_mux_arguments.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('MP3 is the default and the saved M4A choice is restored', () {
+    expect(ClipAudioFormat.fromName(null), ClipAudioFormat.mp3);
+    expect(ClipAudioFormat.fromName('m4a'), ClipAudioFormat.m4a);
+  });
   test('fetches all six pages and drops repeated favorites', () async {
     final items = await collectFavorites(
       (page) async => FavDetailData(
@@ -60,6 +64,45 @@ void main() {
         'ipod',
         'a.m4a',
       ]),
+    );
+  });
+  test('MP3 transcodes AAC with the selected compatible bitrate', () {
+    final args = Mp4MuxArguments.audio(
+      'a.m4s',
+      'a.mp3',
+      format: ClipAudioFormat.mp3,
+      quality: 30232,
+    );
+    expect(
+      args,
+      containsAllInOrder([
+        '-map',
+        '0:a:0',
+        '-vn',
+        '-c:a',
+        'libmp3lame',
+        '-b:a',
+        '128k',
+        '-f',
+        'mp3',
+        'a.mp3',
+      ]),
+    );
+    expect(args, isNot(contains('copy')));
+  });
+  test('MP3 quality selection maps lower and highest source qualities', () {
+    expect(
+      Mp4MuxArguments.audio(
+        'a.m4s',
+        'a.mp3',
+        format: ClipAudioFormat.mp3,
+        quality: 30216,
+      ),
+      containsAllInOrder(['-b:a', '64k']),
+    );
+    expect(
+      Mp4MuxArguments.audio('a.m4s', 'a.mp3', format: ClipAudioFormat.mp3),
+      containsAllInOrder(['-b:a', '192k']),
     );
   });
 }

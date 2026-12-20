@@ -9,8 +9,8 @@ import 'package:PiliPlus/services/download/mp4_download_service.dart';
 import 'package:PiliPlus/services/download/mp4_mux_arguments.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:dio/dio.dart';
-import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
-import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
+import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -60,7 +60,7 @@ class ClipJob {
   bool get cancellable =>
       pending && state != ClipState.saving && !token.isCancelled;
   String get status =>
-      '${options.audio ? 'M4A' : 'MP4'} · ${state.label} $message';
+      '${options.audio ? options.audioFormat.label : 'MP4'} · ${state.label} $message';
   String? get cover => source?.cover ?? item?.cover;
 
   Map<String, dynamic> toJson() => {
@@ -69,6 +69,7 @@ class ClipJob {
     'folderId': folderId,
     'order': order.name,
     'audio': options.audio,
+    'audioFormat': options.audioFormat.name,
     'quality': options.quality,
     'share': options.share,
     'allParts': options.allParts,
@@ -94,6 +95,10 @@ class ClipJob {
             (
               audio: json['audio'] as bool,
               quality: json['quality'] as int,
+              audioFormat: ClipAudioFormat.fromName(
+                json['audioFormat'],
+                fallback: ClipAudioFormat.m4a,
+              ),
               share: json['share'] as bool,
               allParts: json['allParts'] as bool,
             ),
@@ -328,7 +333,7 @@ class ClipQueue extends ChangeNotifier {
     final dir = await (await getTemporaryDirectory()).createTemp('piliclip-');
     try {
       final audio = job.options.audio;
-      final suffix = audio ? 'm4a' : 'mp4';
+      final suffix = audio ? job.options.audioFormat.name : 'mp4';
       final output = File('${dir.path}/out.$suffix');
       final first = File('${dir.path}/stream.m4s');
       final second = File('${dir.path}/sound.m4s');
@@ -373,6 +378,8 @@ class ClipQueue extends ChangeNotifier {
           ? Mp4MuxArguments.audio(
               first.path,
               output.path,
+              format: job.options.audioFormat,
+              quality: job.options.quality,
               transcode: streams.audio == null,
             )
           : Mp4MuxArguments.build(
