@@ -14,6 +14,7 @@ import 'package:PiliPlus/services/download/clip_source.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
@@ -188,6 +189,72 @@ void main() {
     expect(find.byType(DropdownButton<VideoQuality>), findsOneWidget);
     expect(find.byType(DropdownButton<AudioQuality>), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('completed audio selection deletes only filtered files', (
+    tester,
+  ) async {
+    Get.put<DownloadService>(_Downloads());
+    const channel = MethodChannel('PiliNara');
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(channel, (call) async {
+        calls.add('${call.method}:${call.arguments['uri']}');
+        return call.method == 'deleteClip' ? true : null;
+      });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    ClipJob file(String name, {bool audio = true}) =>
+        ClipJob(name, (
+            audio: audio,
+            quality: 0,
+            audioFormat: ClipAudioFormat.mp3,
+            share: false,
+            allParts: false,
+          ))
+          ..state = ClipState.done
+          ..uri = name;
+    final jobs = ClipQueue.instance.jobs
+      ..addAll([
+        file('A'),
+        file('B'),
+        file('C'),
+        file('V', audio: false),
+        file('W')..state = ClipState.waiting,
+      ]);
+    await tester.pumpWidget(
+      const GetMaterialApp(home: Scaffold(body: DownloadTaskView())),
+    );
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('已完成');
+    await tap('音频');
+    await tap('A');
+    expect(calls, ['openClip:A']);
+    await tester.longPress(find.text('A'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 1'), findsOneWidget);
+    await tap('B');
+    expect(find.text('已选 2'), findsOneWidget);
+    await tap('删除');
+    await tap('取消');
+    expect(calls.length, 1);
+    await tap('视频');
+    await tap('音频');
+    await tap('多选');
+    expect(find.text('已选 0'), findsOneWidget);
+    await tap('全选');
+    expect(find.text('已选 3'), findsOneWidget);
+    await tap('C');
+    await tap('删除');
+    await tap('确认');
+    expect(calls.skip(1), unorderedEquals(['deleteClip:A', 'deleteClip:B']));
+    expect(jobs.map((job) => job.title), ['C', 'V', 'W']);
+    expect(find.text('A'), findsNothing);
+    expect(find.text('C'), findsOneWidget);
+    expect(find.text('多选'), findsOneWidget);
   });
 
   testWidgets('unified list filters active, failed and completed file jobs', (

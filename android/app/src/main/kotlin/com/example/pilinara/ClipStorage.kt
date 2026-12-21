@@ -71,6 +71,24 @@ object ClipStorage {
         return media?.toString().orEmpty()
     }
 
+    @Suppress("DEPRECATION")
+    fun delete(context: Context, saved: String): Boolean {
+        val uri = Uri.parse(saved)
+        require(uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY)
+        require(uri.lastPathSegment?.toLongOrNull() != null)
+        val resolver = context.contentResolver
+        val modern = Build.VERSION.SDK_INT >= 29
+        val column = if (modern) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
+        val downloads = Environment.DIRECTORY_DOWNLOADS
+        val root = if (modern) "$downloads/PiliClip/" else
+            "${Environment.getExternalStoragePublicDirectory(downloads)}/PiliClip/"
+        checkNotNull(resolver.query(uri, arrayOf(column), null, null, null)).use {
+            if (!it.moveToFirst()) return true
+            require(it.getString(0).startsWith(root))
+        }
+        return resolver.delete(uri, null, null) == 1
+    }
+
     private fun readableUri(activity: Activity, saved: String): Uri {
         val uri = Uri.parse(saved)
         require(uri.authority == MediaStore.AUTHORITY && uri.scheme == "content")

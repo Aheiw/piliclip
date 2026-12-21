@@ -53,7 +53,7 @@ void main() {
   });
   test('M4A maps only audio and copies AAC', () {
     expect(
-      Mp4MuxArguments.audio('a.m4s', 'a.m4a'),
+      Mp4MuxArguments.audio('a.m4s', 'a.m4a', format: ClipAudioFormat.m4a),
       containsAllInOrder([
         '-map',
         '0:a:0',
@@ -101,7 +101,7 @@ void main() {
       containsAllInOrder(['-b:a', '64k']),
     );
     expect(
-      Mp4MuxArguments.audio('a.m4s', 'a.mp3', format: ClipAudioFormat.mp3),
+      Mp4MuxArguments.audio('a.m4s', 'a.mp3'),
       containsAllInOrder(['-b:a', '192k']),
     );
   });

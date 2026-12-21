@@ -4,7 +4,7 @@ abstract final class Mp4MuxArguments {
   static List<String> audio(
     String input,
     String output, {
-    ClipAudioFormat format = ClipAudioFormat.m4a,
+    ClipAudioFormat format = ClipAudioFormat.mp3,
     int quality = 30280,
     bool transcode = false,
   }) {

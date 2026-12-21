@@ -40,7 +40,7 @@ void main() {
     expect(restored.folder, '收藏夹');
     expect(restored.status, contains('MP3'));
   });
-  test('legacy audio jobs retain their M4A output format', () {
+  test('legacy audio jobs use the MP3 default output format', () {
     final original = ClipJob(
       '旧音频',
       options,
@@ -48,8 +48,8 @@ void main() {
     );
     final json = original.toJson()..remove('audioFormat');
     final restored = ClipJob.fromJson(json);
-    expect(restored.options.audioFormat, ClipAudioFormat.m4a);
-    expect(restored.status, contains('M4A'));
+    expect(restored.options.audioFormat, ClipAudioFormat.mp3);
+    expect(restored.status, contains('MP3'));
   });
   test('interrupted and cancelled jobs remain manually retryable', () {
     for (final status in ClipState.values.where((s) => s != ClipState.done)) {

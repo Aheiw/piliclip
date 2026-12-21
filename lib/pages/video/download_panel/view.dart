@@ -78,6 +78,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
           for (final job in ClipQueue.instance.jobs)
             if (job.source != null &&
                 job.options.audio == (_mode == SaveMode.audio) &&
+                (!job.options.audio || job.options.audioFormat == _audioFormat) &&
                 (job.pending || job.state == ClipState.done))
               job.source!.cid,
         };
@@ -158,7 +159,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
-                    _showTasks ? '缓存与下载' : '缓存',
+                    _showTasks ? '离线缓存' : '缓存',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),

@@ -113,7 +113,7 @@ Future<void> downloadFolder(
               onPressed: () => Navigator.of(context).push(
                 GetPageRoute(page: () => const DownloadPage()),
               ),
-              child: const Text('查看缓存与下载'),
+              child: const Text('查看离线缓存'),
             ),
           ],
         ),

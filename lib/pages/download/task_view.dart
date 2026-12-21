@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
@@ -6,6 +7,7 @@ import 'package:PiliPlus/pages/download/detail/widgets/item.dart';
 import 'package:PiliPlus/pages/download/utils/cache_delete_confirm.dart';
 import 'package:PiliPlus/services/download/clip_queue.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,18 +28,77 @@ class DownloadTaskView extends StatefulWidget {
 }
 
 class _DownloadTaskViewState extends State<DownloadTaskView>
-    with BaseMultiSelectMixin<BiliDownloadEntryInfo> {
+    implements MultiSelectBase<BiliDownloadEntryInfo> {
   final _service = Get.find<DownloadService>();
   final _queue = ClipQueue.instance;
-  final _entries = <BiliDownloadEntryInfo>[].obs;
+  final _selected = Set<Object>.identity();
+  bool _deleting = false;
   bool _completed = false;
   DownloadKind _kind = DownloadKind.all;
   @override
-  RxList<BiliDownloadEntryInfo> get list => _entries;
+  final enableMultiSelect = false.obs;
   @override
-  RxList<BiliDownloadEntryInfo> get state => _entries;
+  int get checkedCount => _selected.length;
+
+  bool _matches(ClipJob job) =>
+      (job.state == ClipState.done) == _completed &&
+      (_kind == DownloadKind.all ||
+          _kind == DownloadKind.audio && job.options.audio ||
+          _kind == DownloadKind.video && !job.options.audio);
+
   @override
-  void onRemove() {}
+  void handleSelect({bool checked = false, bool disableSelect = true}) {
+    if (_deleting) return;
+    setState(() {
+      _selected.clear();
+      enableMultiSelect.value = checked || !disableSelect;
+      if (checked && _completed) {
+        if (_kind == DownloadKind.all || _kind == DownloadKind.cache) {
+          _selected.addAll(_service.downloadList.where((e) => e.isCompleted));
+        }
+        _selected.addAll(_queue.jobs.where(_matches));
+      }
+    });
+  }
+
+  @override
+  void onSelect(BiliDownloadEntryInfo item) => _toggle(item);
+
+  void _toggle(Object item) {
+    if (!_completed || _deleting) return;
+    setState(() {
+      enableMultiSelect.value = true;
+      if (!_selected.add(item)) _selected.remove(item);
+    });
+  }
+
+  @override
+  Future<void> onRemove() async {
+    if (_deleting || _selected.isEmpty) return;
+    final files = _selected.whereType<ClipJob>().toList();
+    final caches = _selected.whereType<BiliDownloadEntryInfo>().toList();
+    if (!await showConfirmDialog(
+          context: context,
+          title: Text('删除选中的 $checkedCount 项？'),
+          content: const Text('将同时删除本地文件和记录，删除后无法恢复。'),
+        ) ||
+        !mounted) {
+      return;
+    }
+    setState(() => _deleting = true);
+    try {
+      final failed = await _queue.deleteCompleted(files);
+      if (caches.isNotEmpty) {
+        await deleteLocalEntries(downloadService: _service, entries: caches);
+      }
+      if (failed > 0) SmartDialog.showToast('$failed 项删除失败，已保留记录');
+    } catch (_) {
+      SmartDialog.showToast('部分内容删除失败，请检查离线缓存');
+    } finally {
+      _deleting = false;
+      if (mounted) handleSelect();
+    }
+  }
 
   @override
   void initState() {
@@ -57,172 +118,234 @@ class _DownloadTaskViewState extends State<DownloadTaskView>
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      SizedBox(
-        height: 46,
-        child: Row(
-          children: [
-            for (final complete in [false, true])
-              Expanded(
-                child: InkWell(
-                  onTap: () => setState(() => _completed = complete),
-                  child: Container(
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          width: 2,
-                          color: _completed == complete
-                              ? ColorScheme.of(context).primary
-                              : Colors.transparent,
-                        ),
-                      ),
+  Widget build(BuildContext context) {
+    final selecting = enableMultiSelect.value;
+    return PopScope(
+      canPop: !selecting,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && selecting) handleSelect();
+      },
+      child: Column(
+        children: [
+          SizedBox(
+            height: 46,
+            child: Row(
+              children: [
+                if (selecting) ...[
+                  IconButton(
+                    tooltip: '取消',
+                    onPressed: _deleting ? null : handleSelect,
+                    icon: const Icon(Icons.close),
+                  ),
+                  Expanded(child: Text('已选 $checkedCount', maxLines: 1)),
+                  TextButton(
+                    onPressed: _deleting
+                        ? null
+                        : () => handleSelect(checked: true),
+                    child: const Text('全选'),
+                  ),
+                  TextButton(
+                    onPressed: _deleting || checkedCount == 0 ? null : onRemove,
+                    style: TextButton.styleFrom(
+                      foregroundColor: ColorScheme.of(context).error,
                     ),
-                    child: Text(
-                      complete ? '已完成' : '进行中',
-                      style: TextStyle(
-                        color: _completed == complete
-                            ? ColorScheme.of(context).primary
-                            : null,
-                      ),
-                    ),
+                    child: const Text('删除'),
                   ),
-                ),
-              ),
-          ],
-        ),
-      ),
-      SizedBox(
-        height: 48,
-        child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          scrollDirection: Axis.horizontal,
-          children: [
-            for (final kind in DownloadKind.values)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(kind.label),
-                  selected: _kind == kind,
-                  onSelected: (_) => setState(() => _kind = kind),
-                ),
-              ),
-          ],
-        ),
-      ),
-      Expanded(
-        child: ListenableBuilder(
-          listenable: _queue,
-          builder: (context, _) => Obx(() {
-            final waiting = _service.waitDownloadQueue.toList();
-            final current = _service.curDownload.value;
-            final caches =
-                _kind == DownloadKind.all || _kind == DownloadKind.cache
-                ? (_completed ? _service.downloadList.toList() : waiting)
-                : <BiliDownloadEntryInfo>[];
-            final files = _queue.jobs
-                .where(
-                  (job) =>
-                      (job.state == ClipState.done) == _completed &&
-                      (_kind == DownloadKind.all ||
-                          _kind == DownloadKind.audio && job.options.audio ||
-                          _kind == DownloadKind.video && !job.options.audio),
-                )
-                .toList();
-            if (caches.isEmpty && files.isEmpty) {
-              return Center(child: Text(_completed ? '暂无已完成内容' : '暂无进行中的任务'));
-            }
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final columns = (constraints.maxWidth / 520).floor().clamp(
-                  1,
-                  6,
-                );
-                return GridView.builder(
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.viewPaddingOf(context).bottom + 12,
-                  ),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    mainAxisExtent: 124,
-                  ),
-                  itemCount: caches.length + files.length,
-                  itemBuilder: (context, index) {
-                    if (index >= caches.length) {
-                      return ClipTaskItem(job: files[index - caches.length]);
-                    }
-                    final entry = caches[index];
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(left: 12),
-                          child: Text('普通缓存', style: TextStyle(fontSize: 11)),
-                        ),
-                        Expanded(
-                          child: Stack(
-                            children: [
-                              DetailItem(
-                                entry: entry,
-                                downloadService: _service,
-                                showTitle: true,
-                                isCurr: entry.cid == current?.cid,
-                                controller: this,
-                                onDelete: () {
-                                  if (entry.isCompleted) {
-                                    deleteLocalEntries(
-                                      downloadService: _service,
-                                      entries: [entry],
-                                    );
-                                  } else {
-                                    _service.deleteDownload(
-                                      entry: entry,
-                                      removeQueue: true,
-                                      downloadNext:
-                                          entry.cid == current?.cid &&
-                                          entry.status ==
-                                              DownloadStatus.downloading,
-                                    );
-                                  }
-                                },
+                ] else ...[
+                  for (final complete in [false, true])
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() => _completed = complete),
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                width: 2,
+                                color: _completed == complete
+                                    ? ColorScheme.of(context).primary
+                                    : Colors.transparent,
                               ),
-                              if (!entry.isCompleted)
-                                Positioned(
-                                  right: 0,
-                                  top: 0,
-                                  child: IconButton(
-                                    tooltip: '取消缓存',
-                                    icon: const Icon(Icons.close, size: 18),
-                                    onPressed: () => _service.deleteDownload(
-                                      entry: entry,
-                                      removeQueue: true,
-                                      downloadNext:
-                                          entry.cid == current?.cid &&
-                                          entry.status ==
-                                              DownloadStatus.downloading,
-                                    ),
-                                  ),
-                                ),
-                            ],
+                            ),
+                          ),
+                          child: Text(
+                            complete ? '已完成' : '进行中',
+                            style: TextStyle(
+                              color: _completed == complete
+                                  ? ColorScheme.of(context).primary
+                                  : null,
+                            ),
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                  if (_completed)
+                    TextButton(
+                      onPressed: () => handleSelect(disableSelect: false),
+                      child: const Text('多选'),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 48,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final kind in DownloadKind.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(kind.label),
+                      selected: _kind == kind,
+                      onSelected: _deleting
+                          ? null
+                          : (_) {
+                              if (_kind == kind) return;
+                              handleSelect();
+                              setState(() => _kind = kind);
+                            },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: _queue,
+              builder: (context, _) => Obx(() {
+                final waiting = _service.waitDownloadQueue.toList();
+                final current = _service.curDownload.value;
+                final caches =
+                    _kind == DownloadKind.all || _kind == DownloadKind.cache
+                    ? (_completed ? _service.downloadList.toList() : waiting)
+                    : <BiliDownloadEntryInfo>[];
+                final files = _queue.jobs.where(_matches).toList();
+                if (caches.isEmpty && files.isEmpty) {
+                  return Center(
+                    child: Text(_completed ? '暂无已完成内容' : '暂无进行中的任务'),
+                  );
+                }
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = (constraints.maxWidth / 520).floor().clamp(
+                      1,
+                      6,
+                    );
+                    return GridView.builder(
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.viewPaddingOf(context).bottom + 12,
+                      ),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisExtent: 124,
+                      ),
+                      itemCount: caches.length + files.length,
+                      itemBuilder: (context, index) {
+                        if (index >= caches.length) {
+                          final job = files[index - caches.length];
+                          return ClipTaskItem(
+                            job: job,
+                            selecting: selecting,
+                            checked: _selected.contains(job),
+                            toggle: () => _toggle(job),
+                          );
+                        }
+                        final entry = caches[index];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.only(left: 12),
+                              child: Text(
+                                '普通缓存',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                            ),
+                            Expanded(
+                              child: Stack(
+                                children: [
+                                  DetailItem(
+                                    entry: entry,
+                                    downloadService: _service,
+                                    showTitle: true,
+                                    isCurr: entry.cid == current?.cid,
+                                    controller: this,
+                                    checked: _selected.contains(entry),
+                                    customOnLongPress:
+                                        _completed && entry.isCompleted
+                                        ? () => _toggle(entry)
+                                        : null,
+                                    showMoreButton: !selecting,
+                                    onDelete: () {
+                                      if (entry.isCompleted) {
+                                        deleteLocalEntries(
+                                          downloadService: _service,
+                                          entries: [entry],
+                                        );
+                                      } else {
+                                        _service.deleteDownload(
+                                          entry: entry,
+                                          removeQueue: true,
+                                          downloadNext:
+                                              entry.cid == current?.cid &&
+                                              entry.status ==
+                                                  DownloadStatus.downloading,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                  if (!entry.isCompleted)
+                                    Positioned(
+                                      right: 0,
+                                      top: 0,
+                                      child: IconButton(
+                                        tooltip: '取消缓存',
+                                        icon: const Icon(Icons.close, size: 18),
+                                        onPressed: () =>
+                                            _service.deleteDownload(
+                                              entry: entry,
+                                              removeQueue: true,
+                                              downloadNext:
+                                                  entry.cid == current?.cid &&
+                                                  entry.status ==
+                                                      DownloadStatus
+                                                          .downloading,
+                                            ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     );
                   },
                 );
-              },
-            );
-          }),
-        ),
+              }),
+            ),
+          ),
+        ],
       ),
-    ],
-  );
+    );
+  }
 }
 
 class ClipTaskItem extends StatelessWidget {
-  const ClipTaskItem({super.key, required this.job});
+  const ClipTaskItem({
+    super.key,
+    required this.job,
+    required this.selecting,
+    required this.checked,
+    required this.toggle,
+  });
   final ClipJob job;
+  final bool selecting;
+  final bool checked;
+  final VoidCallback toggle;
   @override
   Widget build(BuildContext context) {
     final queue = ClipQueue.instance;
@@ -230,7 +353,10 @@ class ClipTaskItem extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        onTap: job.state == ClipState.done ? () => queue.open(job) : null,
+        onTap: job.state == ClipState.done
+            ? (selecting ? toggle : () => queue.open(job))
+            : null,
+        onLongPress: job.state == ClipState.done && !selecting ? toggle : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
@@ -285,7 +411,9 @@ class ClipTaskItem extends StatelessWidget {
                   ],
                 ),
               ),
-              if (job.cancellable)
+              if (selecting)
+                Checkbox(value: checked, onChanged: (_) => toggle())
+              else if (job.cancellable)
                 IconButton(
                   tooltip: '取消下载',
                   icon: const Icon(Icons.close),

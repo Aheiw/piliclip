@@ -97,7 +97,9 @@ class ClipJob {
               quality: json['quality'] as int,
               audioFormat: ClipAudioFormat.fromName(
                 json['audioFormat'],
-                fallback: ClipAudioFormat.m4a,
+                fallback: json['state'] == ClipState.done.name
+                    ? ClipAudioFormat.m4a
+                    : ClipAudioFormat.mp3,
               ),
               share: json['share'] as bool,
               allParts: json['allParts'] as bool,
@@ -223,6 +225,39 @@ class ClipQueue extends ChangeNotifier {
     _start();
   }
 
+  Future<int> deleteCompleted(Iterable<ClipJob> selection) async {
+    final removed = <ClipJob>{};
+    var failed = 0;
+    for (final job in selection.toSet()) {
+      if (job.state != ClipState.done || !jobs.contains(job)) continue;
+      try {
+        if (await _channel.invokeMethod<bool>('deleteClip', {'uri': job.uri}) ==
+            true) {
+          removed.add(job);
+        } else {
+          failed++;
+        }
+      } on PlatformException {
+        failed++;
+      } on MissingPluginException {
+        failed++;
+      }
+    }
+    if (removed.isNotEmpty) {
+      jobs.removeWhere(removed.contains);
+      notifyListeners();
+      if (_restored) {
+        _saveTimer?.cancel();
+        _saveTimer = null;
+        await GStorage.localCache.put(
+          'clip.jobs',
+          jobs.map((j) => j.toJson()).toList(),
+        );
+      }
+    }
+    return failed;
+  }
+
   Future<void> share(ClipJob job) async {
     try {
       await _channel.invokeMethod<void>('shareClip', {'uri': job.uri});
@@ -269,7 +304,9 @@ class ClipQueue extends ChangeNotifier {
               ..state = ClipState.skipped
               ..message = '无可下载内容';
           } else {
-            jobs.replaceRange(index, index + 1, children);
+            // Completed jobs before this one may have been deleted during expansion.
+            final position = jobs.indexOf(job);
+            jobs.replaceRange(position, position + 1, children);
           }
         }
       } catch (e) {
@@ -297,7 +334,7 @@ class ClipQueue extends ChangeNotifier {
         )
         .length;
     SmartDialog.showToast(
-      failed > 0 ? '队列已结束，$failed 项失败或跳过，可在缓存与下载中重试' : '下载队列已结束',
+      failed > 0 ? '队列已结束，$failed 项失败或跳过，可在离线缓存中重试' : '下载队列已结束',
     );
   }
 

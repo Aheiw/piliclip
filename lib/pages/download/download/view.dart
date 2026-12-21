@@ -43,7 +43,7 @@ class DownloadPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SimpleScaffold(
     appBar: AppBar(
-      title: const Text('缓存与下载'),
+      title: const Text('离线缓存'),
       actions: [
         IconButton(
           tooltip: '缓存文件夹与管理',

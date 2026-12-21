@@ -30,6 +30,17 @@ class MainActivity : AudioServiceActivity() {
                         }
                     }.start()
                 }
+                "deleteClip" -> {
+                    val uri = call.argument<String>("uri")
+                    Thread {
+                        try {
+                            val deleted = ClipStorage.delete(applicationContext, requireNotNull(uri))
+                            runOnUiThread { result.success(deleted) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("delete", e.message, null) }
+                        }
+                    }.start()
+                }
                 "shareClip" -> {
                     try {
                         ClipStorage.share(this, call.argument<String>("uri")!!)
