@@ -80,7 +80,7 @@ android {
         }
         debug {
             if (!project.hasProperty("piliclipSameApplicationId")) {
-                applicationIdSuffix = ".debug.clip"
+                applicationIdSuffix = ".debug"
             }
         }
     }
