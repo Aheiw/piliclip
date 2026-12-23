@@ -110,9 +110,9 @@ Future<void> downloadFolder(
               )),
             ),
             TextButton(
-              onPressed: () => Navigator.of(context).push(
-                GetPageRoute(page: () => const DownloadPage()),
-              ),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .push(GetPageRoute(page: () => const DownloadPage())),
               child: const Text('查看缓存与下载'),
             ),
           ],

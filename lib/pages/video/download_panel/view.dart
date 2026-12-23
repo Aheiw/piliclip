@@ -669,10 +669,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
           ),
           SizedBox(
             height: 20,
-            child: VerticalDivider(
-              width: 1,
-              color: dividerColor,
-            ),
+            child: VerticalDivider(width: 1, color: dividerColor),
           ),
           _buildBottomBtn(
             text: '查看列表',
@@ -683,22 +680,14 @@ class _DownloadPanelState extends State<DownloadPanel> {
     );
   }
 
-  Widget _buildBottomBtn({
-    required String text,
-    required VoidCallback onTap,
-  }) {
+  Widget _buildBottomBtn({required String text, required VoidCallback onTap}) {
     return Expanded(
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
           height: 40,
           width: double.infinity,
-          child: Center(
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-            ),
-          ),
+          child: Center(child: Text(text, textAlign: TextAlign.center)),
         ),
       ),
     );
