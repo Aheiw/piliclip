@@ -17,7 +17,7 @@ jobs:
   debug:
     runs-on: ubuntu-24.04
     env:
-      FLUTTER_REVISION: c197ca5199e9ee5661e865596c9c07294dfab51c
+      FLUTTER_REVISION: 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
       ANDROID_BUILD_TOOLS_VERSION: 37.0.0
       ANDROID_NDK_VERSION: 28.2.13676358
     steps:
@@ -30,7 +30,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: zulu
-          java-version: 17.0.21
+          java-version: '21'
           cache: gradle
           cache-dependency-path: android/gradle/wrapper/gradle-wrapper.properties
 
@@ -38,7 +38,7 @@ jobs:
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
         with:
           channel: stable
-          flutter-version: 3.47.9
+          flutter-version-file: .fvmrc
           cache: true
 
       - name: Verify Flutter revision
@@ -68,7 +68,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.pub-cache
-          key: pub-ubuntu-flutter-3.47.9-${{ hashFiles('pubspec.lock') }}
+          key: pub-ubuntu-flutter-${{ env.FLUTTER_REVISION }}-${{ hashFiles('pubspec.lock') }}
 
       - name: Apply project Flutter patches
         shell: pwsh

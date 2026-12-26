@@ -3,12 +3,15 @@ import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
+import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
+import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/pages/download/task_view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/download_panel/mode_controls.dart';
 import 'package:PiliPlus/pages/video/download_panel/view.dart';
+import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/services/download/clip_queue.dart';
 import 'package:PiliPlus/services/download/clip_source.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
@@ -22,12 +25,31 @@ import 'package:material_ui/material_ui.dart';
 
 class _Player extends Fake implements VideoDetailController {}
 
+class _Intro extends Fake implements UgcIntroController {
+  @override
+  final indexNotifier = ValueNotifier(null);
+}
+
 class _Downloads extends DownloadService {
+  final requested = <int>[];
+
   // Avoid starting filesystem downloads in a widget test.
   @override
   // ignore: must_call_super
   void onInit() {
     waitForInitialization = Future<void>.value();
+  }
+
+  @override
+  void downloadVideo({
+    required Part page,
+    VideoDetailData? videoDetail,
+    ugc.EpisodeItem? videoArc,
+    required VideoQuality videoQuality,
+    AudioQuality? audioQuality,
+    SeasonInfo? seasonInfo,
+  }) {
+    requested.add(page.cid!);
   }
 }
 
@@ -145,6 +167,56 @@ void main() {
       expect(taps, 2);
     });
   }
+
+  testWidgets('a season card confirms only its remaining parts', (tester) async {
+    final downloads = _Downloads();
+    Get.put<DownloadService>(downloads);
+    final intro = _Intro();
+    addTearDown(intro.indexNotifier.dispose);
+    final cached = {41};
+    await tester.pumpWidget(
+      GetMaterialApp(
+        home: Scaffold(
+          body: DownloadPanel(
+            index: -1,
+            episodes: [
+              ugc.EpisodeItem(
+                title: '多分P视频',
+                bvid: 'BV1',
+                pages: [
+                  Part(cid: 41, page: 1, part: '第一部分'),
+                  Part(cid: 42, page: 2, part: '第二部分'),
+                  Part(cid: 43, page: 3, part: '第三部分'),
+                ],
+              ),
+            ],
+            videoDetailController: _Player(),
+            ugcIntroController: intro,
+            heroTag: 'test',
+            cidSet: cached,
+            onClose: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('多分P视频');
+    expect(find.textContaining('剩余 2 个分P'), findsOneWidget);
+    await tap('取消');
+    expect(downloads.requested, isEmpty);
+    expect(cached, {41});
+    await tap('多分P视频');
+    await tap('确认');
+    expect(downloads.requested, [42, 43]);
+    expect(cached, {41, 42, 43});
+    expect(find.byIcon(Icons.download_outlined), findsNothing);
+  });
 
   testWidgets('three modes fit a narrow panel and audio hides video quality', (
     tester,
