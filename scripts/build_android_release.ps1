@@ -9,14 +9,10 @@ param(
 $ErrorActionPreference = "Stop"
 
 $RepositoryRoot = Split-Path -Parent $PSScriptRoot
-$DefaultFlutterCommand = "D:\dsh\tools\bin\flutter.cmd"
-$DefaultFlutterRoot = "D:\dsh\tools\flutter"
-$DefaultToolRoot = "D:\dsh\tools"
-$DefaultPubCache = Join-Path $DefaultToolRoot "pub-cache"
-$DefaultTemp = Join-Path $DefaultToolRoot "temp"
-$DefaultFlutterAppData = Join-Path $DefaultToolRoot "flutter-user"
-$DefaultFlutterLocalData = Join-Path $DefaultToolRoot "flutter-local"
-$DefaultGradleHome = Join-Path $DefaultToolRoot "gradle-cache"
+$RequiredFlutterVersion = (Get-Content -LiteralPath (Join-Path $RepositoryRoot '.fvmrc') -Raw | ConvertFrom-Json).flutter
+if (-not $RequiredFlutterVersion) {
+    throw "Missing Flutter version in .fvmrc"
+}
 
 function Resolve-FlutterCommand {
     if ($FlutterCommand) {
@@ -30,16 +26,12 @@ function Resolve-FlutterCommand {
         return (Join-Path $env:FLUTTER_ROOT "bin\flutter.bat")
     }
 
-    if (Test-Path -LiteralPath $DefaultFlutterCommand) {
-        return $DefaultFlutterCommand
-    }
-
     $flutter = Get-Command flutter -ErrorAction SilentlyContinue
     if ($flutter) {
         return $flutter.Source
     }
 
-    throw "Flutter 3.47.9 was not found. Pass -FlutterCommand with the Flutter launcher path."
+    throw "Flutter $RequiredFlutterVersion was not found. Pass -FlutterCommand with the Flutter launcher path."
 }
 
 function Get-FlutterVersion {
@@ -103,29 +95,9 @@ function Apply-PatchIfNeeded {
 
 $flutter = Resolve-FlutterCommand
 $flutterVersion = Get-FlutterVersion $flutter
-if ($flutterVersion -ne "3.47.9") {
-    throw "This project requires Flutter 3.47.9, but found Flutter $flutterVersion at $flutter"
+if ($flutterVersion -ne $RequiredFlutterVersion) {
+    throw "This project requires Flutter $RequiredFlutterVersion, but found Flutter $flutterVersion at $flutter"
 }
-
-$flutterRoot = if ($env:FLUTTER_ROOT -and (Test-Path (Join-Path $env:FLUTTER_ROOT "bin"))) {
-    $env:FLUTTER_ROOT
-} elseif (Test-Path -LiteralPath $DefaultFlutterRoot) {
-    $DefaultFlutterRoot
-} else {
-    Split-Path -Parent (Split-Path -Parent $flutter)
-}
-
-New-Item -ItemType Directory -Force -Path $DefaultPubCache, $DefaultTemp,
-    $DefaultFlutterAppData, $DefaultFlutterLocalData, $DefaultGradleHome | Out-Null
-
-$env:FLUTTER_ROOT = $flutterRoot
-$env:GITHUB_WORKSPACE = $RepositoryRoot
-$env:APPDATA = $DefaultFlutterAppData
-$env:LOCALAPPDATA = $DefaultFlutterLocalData
-$env:PUB_CACHE = $DefaultPubCache
-$env:TEMP = $DefaultTemp
-$env:TMP = $DefaultTemp
-$env:GRADLE_USER_HOME = $DefaultGradleHome
 
 Push-Location $RepositoryRoot
 try {

@@ -1,7 +1,8 @@
 abstract final class Constants {
   static const appName = 'PiliClip';
-  static const sourceCodeUrl = 'https://github.com/Starfallan/PiliNara';
-  static const upstreamCodeUrl = 'https://github.com/bggRGjQaUbCoE/PiliPlus';
+  static const repository = 'Aheiw/piliclip';
+  static const sourceCodeUrl = 'https://github.com/$repository';
+  static const upstreamCodeUrl = 'https://github.com/Starfallan/PiliNara';
 
   // 27eb53fc9058f8c3  移动端 Android
   // 4409e2ce8ffd12b8  HD版
